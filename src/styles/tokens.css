@@ -56,7 +56,7 @@
      2. SEMANTIC TOKENS
      ========================================================= */
   /* Background & Surface */
-  --bg-canvas: var(--raw-mineral-50);
+  --bg-canvas: #F3F6F5;
   --bg-surface: var(--raw-white);
   --bg-surface-subtle: var(--raw-mineral-100);
   --bg-surface-hover: var(--raw-mineral-200);
@@ -64,7 +64,7 @@
   /* Brand & Accent */
   --color-primary: var(--raw-teal-700);
   --color-primary-hover: var(--raw-teal-800);
-  --color-primary-active: var(--raw-teal-900);
+  --color-primary-active: #0D3D38;
   --color-primary-soft: var(--raw-teal-50);
   --color-primary-border: var(--raw-teal-200);
   --text-on-primary: var(--raw-white);
@@ -81,7 +81,7 @@
   --text-muted: var(--raw-mineral-500);
 
   /* Borders & Focus */
-  --border-default: var(--raw-mineral-300);
+  --border-default: #DCE5E2;
   --border-strong: var(--raw-mineral-400);
   --ring-focus: var(--raw-teal-700);
 
@@ -121,7 +121,8 @@
   --radius-xl: 16px;
 
   /* Elevation */
-  --shadow-card: 0 1px 2px rgba(19, 34, 32, 0.04), 0 1px 3px rgba(19, 34, 32, 0.03);
+  --shadow-card: 0 1px 2px rgba(19, 34, 32, 0.04), 0 4px 12px -2px rgba(19, 34, 32, 0.03);
+  --shadow-card-hover: 0 4px 10px rgba(19, 34, 32, 0.06), 0 12px 24px -6px rgba(15, 118, 110, 0.08);
   --shadow-dropdown: 0 10px 25px -5px rgba(19, 34, 32, 0.1), 0 4px 10px -4px rgba(19, 34, 32, 0.06);
   --shadow-modal: 0 20px 45px -10px rgba(19, 34, 32, 0.18);
 
@@ -139,10 +140,13 @@
   /* =========================================================
      3. COMPONENT TOKENS
      ========================================================= */
-  --sidebar-bg: var(--bg-surface);
-  --sidebar-border: var(--border-default);
-  --header-bg: var(--bg-surface);
-  --table-header-bg: var(--bg-surface-subtle);
-  --table-row-hover: #F7FAF9;
+  --sidebar-bg: #0B2D2A;
+  --sidebar-surface: rgba(255, 255, 255, 0.08);
+  --sidebar-border: rgba(255, 255, 255, 0.12);
+  --sidebar-text: #D1E7E3;
+  --sidebar-text-muted: #8AB3AC;
+  --header-bg: rgba(255, 255, 255, 0.88);
+  --table-header-bg: #F4F8F7;
+  --table-row-hover: #F2FAF8;
   --input-height: 40px;
 }

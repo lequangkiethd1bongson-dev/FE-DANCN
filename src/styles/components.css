@@ -64,8 +64,159 @@
 .ds-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-card);
+}
+
+.ds-card-header-band {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--border-default);
+  background: linear-gradient(180deg, #FAFCFB 0%, #FFFFFF 100%);
+}
+
+.ds-kpi-card {
+  position: relative;
+  overflow: hidden;
+  transition: border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-normal) var(--ease-standard),
+    transform var(--duration-normal) var(--ease-standard);
+}
+
+.ds-kpi-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--color-primary), #14B8A6);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.ds-kpi-card:hover {
+  border-color: var(--color-primary-border);
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-2px);
+}
+
+.ds-kpi-card:hover::before {
+  opacity: 1;
+}
+
+.ds-page-hero {
+  background:
+    radial-gradient(circle at 96% 10%, rgba(15, 118, 110, 0.08) 0%, transparent 45%),
+    linear-gradient(180deg, #FFFFFF 0%, #FAFDFC 100%);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+  padding: 20px 24px;
+}
+
+.ds-upload-zone {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, #F8FBFA 0%, #F3F8F6 100%);
+  padding: 18px;
+  transition: border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.ds-upload-zone:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.ds-table tbody tr.is-selected-row {
+  background-color: var(--color-primary-soft);
+}
+
+.app-topbar {
+  background-color: var(--header-bg);
+  backdrop-filter: blur(12px);
+}
+
+/* Login Brand Panel */
+.login-hero-panel {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(20, 184, 166, 0.24) 0%, transparent 45%),
+    radial-gradient(circle at 88% 82%, rgba(234, 88, 12, 0.16) 0%, transparent 40%),
+    linear-gradient(155deg, #0A2E2B 0%, #0E4742 52%, #072220 100%);
+}
+
+.login-hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.login-glass-card {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+}
+
+/* L/C Lifecycle Stepper */
+.lc-stepper {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+}
+
+.lc-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface-subtle);
+}
+
+.lc-step--done {
+  border-color: var(--status-success-border);
+  background-color: var(--status-success-bg);
+}
+
+.lc-step--current {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  box-shadow: 0 0 0 1px var(--color-primary-border);
+}
+
+.lc-step--rejected {
+  border-color: var(--status-error-border);
+  background-color: var(--status-error-bg);
+}
+
+.ds-role-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background-color: var(--bg-surface);
+  transition: border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.ds-role-card:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-subtle);
+}
+
+.ds-role-card[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-soft);
+  box-shadow: 0 0 0 1px var(--color-primary-border);
 }
 
 /* Buttons */
@@ -551,7 +702,18 @@ dialog.ds-modal.is-closing::backdrop {
 .ds-toast-warning { border-left-color: var(--status-warning-dot); }
 .ds-toast-info { border-left-color: var(--status-info-dot); }
 
-/* Sidebar Navigation */
+/* Sidebar Navigation (Institutional Deep Emerald-Slate) */
+.app-layout #app-sidebar {
+  background:
+    radial-gradient(circle at 10% 8%, rgba(20, 184, 166, 0.16) 0%, transparent 42%),
+    linear-gradient(180deg, #0B2D2A 0%, #092522 100%);
+  border-right: 1px solid var(--sidebar-border);
+  color: var(--sidebar-text);
+  width: var(--sidebar-width);
+  transition: width var(--duration-normal) var(--ease-standard),
+    transform var(--duration-normal) var(--ease-entrance);
+}
+
 .sidebar-nav-link {
   position: relative;
   display: flex;
@@ -561,32 +723,33 @@ dialog.ds-modal.is-closing::backdrop {
   border-radius: var(--radius-md);
   font-size: 0.875rem;
   font-weight: 500;
-  color: var(--text-secondary);
+  color: var(--sidebar-text);
   text-decoration: none;
   transition: background-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
 }
 
 .sidebar-nav-link:hover {
-  background-color: var(--bg-surface-subtle);
-  color: var(--text-primary);
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
 }
 
 .sidebar-nav-link[aria-current='page'] {
-  background-color: var(--color-primary-soft);
-  color: var(--color-primary);
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
 .sidebar-nav-link[aria-current='page']::before {
   content: '';
   position: absolute;
   left: -12px;
-  top: 6px;
-  bottom: 6px;
+  top: 7px;
+  bottom: 7px;
   width: 3px;
   border-radius: 0 4px 4px 0;
-  background-color: var(--color-primary);
+  background-color: #2DD4BF;
 }
 
 .sidebar-nav-link svg {
@@ -611,12 +774,6 @@ body.sidebar-open {
 .sidebar-backdrop.is-open {
   opacity: 1;
   pointer-events: auto;
-}
-
-.app-layout #app-sidebar {
-  width: var(--sidebar-width);
-  transition: width var(--duration-normal) var(--ease-standard),
-    transform var(--duration-normal) var(--ease-entrance);
 }
 
 @media (min-width: 1024px) {
@@ -810,6 +967,7 @@ input[type='radio'] {
   }
 
   .ds-data-card:hover,
+  .ds-kpi-card:hover,
   .sidebar-nav-link:hover svg,
   .ds-btn:active:not(:disabled) {
     transform: none;

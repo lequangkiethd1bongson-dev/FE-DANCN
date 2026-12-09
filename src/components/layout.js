@@ -76,23 +76,23 @@ export function renderAppLayout({
         id="app-sidebar"
         aria-label="Điều hướng chính"
         aria-hidden="true"
-        class="fixed lg:sticky top-0 left-0 z-50 h-screen w-[268px] shrink-0 bg-surface border-r border-line flex flex-col -translate-x-full lg:translate-x-0 transition-transform duration-200"
+        class="fixed lg:sticky top-0 left-0 z-50 h-screen w-[268px] shrink-0 flex flex-col -translate-x-full lg:translate-x-0 transition-transform duration-200"
       >
         <!-- Brand Header -->
-        <div class="sidebar-brand h-16 px-5 border-b border-line flex items-center justify-between gap-2">
+        <div class="sidebar-brand h-16 px-5 border-b border-white/10 flex items-center justify-between gap-2">
           <a href="#${escapeHtml(actor.defaultRoute)}" class="flex items-center gap-2.5 min-w-0">
-            <div class="w-9 h-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-mono font-semibold text-xs tracking-tight shrink-0" translate="no">
-              IS063
+            <div class="w-9 h-9 rounded-xl bg-white/15 border border-white/20 text-teal-100 flex items-center justify-center shadow-sm shrink-0" aria-hidden="true">
+              ${iconSvg('globe', 'w-4 h-4')}
             </div>
             <div class="sidebar-brand-copy min-w-0">
-              <p class="text-sm font-bold text-ink truncate leading-tight">IS063 TradeLC</p>
-              <p class="text-[11px] text-ink-muted truncate">Ngân hàng Thương mại</p>
+              <p class="text-sm font-bold text-white truncate leading-tight">IS063 TradeLC</p>
+              <p class="text-[11px] text-teal-100/75 truncate">Tài trợ Thương mại</p>
             </div>
           </a>
           <button
             type="button"
             id="btn-toggle-sidebar"
-            class="ds-btn ds-btn-ghost ds-btn-icon hidden lg:inline-flex"
+            class="ds-btn ds-btn-ghost ds-btn-icon hidden lg:inline-flex text-teal-100/80 hover:bg-white/10 hover:text-white"
             aria-label="Thu gọn thanh điều hướng"
             aria-expanded="true"
             title="Thu gọn thanh điều hướng"
@@ -102,7 +102,7 @@ export function renderAppLayout({
           <button
             type="button"
             id="btn-close-sidebar"
-            class="ds-btn ds-btn-ghost ds-btn-icon lg:hidden"
+            class="ds-btn ds-btn-ghost ds-btn-icon lg:hidden text-teal-100/80 hover:bg-white/10 hover:text-white"
             aria-label="Đóng thanh điều hướng"
           >
             ${iconSvg('close', 'w-5 h-5')}
@@ -111,46 +111,35 @@ export function renderAppLayout({
 
         <!-- Actor Persona Card -->
         <div id="sidebar-persona" class="sidebar-persona px-4 pt-4 pb-2">
-          <div class="rounded-lg border border-line bg-surface-subtle p-3">
+          <div class="rounded-xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm">
             <div class="flex items-center justify-between gap-2">
-              <span class="ds-badge ${actor.badgeClass}">${escapeHtml(actor.shortLabel)}</span>
-              <span class="font-mono text-[11px] text-ink-muted" translate="no">${escapeHtml(session.user.entityId)}</span>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-400/15 text-emerald-200 border border-emerald-300/25">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-300" aria-hidden="true"></span>
+                ${escapeHtml(actor.shortLabel)}
+              </span>
             </div>
-            <p class="mt-2 text-xs font-semibold text-ink truncate">${escapeHtml(session.user.displayName)}</p>
-            <p class="text-[11px] text-ink-secondary truncate">${escapeHtml(session.user.orgName)}</p>
+            <p class="mt-2.5 text-xs font-bold text-white truncate">${escapeHtml(session.user.displayName)}</p>
+            <p class="text-[11px] text-teal-100/75 truncate mt-0.5">${escapeHtml(session.user.orgName)}</p>
           </div>
         </div>
 
         <!-- Navigation Menu -->
         <nav class="flex-1 overflow-y-auto px-3 py-3 space-y-1">
-          <p class="sidebar-group-label px-3 pb-1 text-[11px] font-semibold text-ink-muted">Chức năng nghiệp vụ</p>
+          <p class="sidebar-group-label px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-teal-200/60">Danh mục nghiệp vụ</p>
           ${renderNavLinks()}
-
-          <div class="pt-4 mt-4 border-t border-line space-y-1">
-            <p class="sidebar-group-label px-3 pb-1 text-[11px] font-semibold text-ink-muted">Hệ thống & Chuẩn giao diện</p>
-            <a
-              href="#/design-system"
-              class="sidebar-nav-link"
-              aria-label="Design System IS063"
-              ${currentPath === '/design-system' ? 'aria-current="page"' : ''}
-            >
-              ${iconSvg('palette', 'w-4 h-4')}
-              <span class="sidebar-link-label flex-1 truncate">Design System IS063</span>
-            </a>
-          </div>
         </nav>
 
         <!-- Sidebar Footer -->
-        <div class="p-3 border-t border-line space-y-2">
+        <div class="p-3 border-t border-white/10 space-y-2">
           <button
             type="button"
             id="btn-switch-actor"
-            class="ds-btn ds-btn-secondary ds-btn-sm w-full justify-start"
-            aria-label="Đổi vai trò kiểm thử"
-            title="Đổi vai trò kiểm thử"
+            class="ds-btn ds-btn-sm w-full justify-start bg-white/10 text-white border border-white/15 hover:bg-white/15"
+            aria-label="Chuyển vai trò"
+            title="Chuyển vai trò"
           >
-            ${iconSvg('swap', 'w-4 h-4 text-primary')}
-            <span class="sidebar-action-label">Đổi vai trò kiểm thử</span>
+            ${iconSvg('swap', 'w-4 h-4 text-teal-200')}
+            <span class="sidebar-action-label">Chuyển vai trò</span>
           </button>
         </div>
       </aside>
@@ -158,7 +147,7 @@ export function renderAppLayout({
       <!-- Main Column -->
       <div class="flex-1 min-w-0 flex flex-col">
         <!-- Top Header -->
-        <header class="sticky top-0 z-30 h-16 bg-surface border-b border-line px-4 sm:px-6 flex items-center justify-between gap-4">
+        <header class="app-topbar sticky top-0 z-30 h-16 border-b border-line px-4 sm:px-6 flex items-center justify-between gap-4">
           <div class="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -171,15 +160,15 @@ export function renderAppLayout({
               ${iconSvg('menu', 'w-5 h-5')}
             </button>
             <div class="min-w-0">
-              <p class="text-xs font-medium text-ink-muted truncate">Hệ thống Quản lý Hồ sơ Mở L/C Nhập khẩu</p>
+              <p class="text-[11px] font-medium text-ink-muted truncate">Cổng giao dịch Thư tín dụng Nhập khẩu</p>
               <p class="text-sm font-semibold text-ink truncate">${escapeHtml(actor.label)}</p>
             </div>
           </div>
 
           <div class="flex items-center gap-2 sm:gap-3">
-            <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full border border-line bg-surface-subtle text-xs text-ink-secondary">
+            <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full border border-line bg-surface text-xs text-ink-secondary">
               <span class="w-2 h-2 rounded-full bg-status-success" aria-hidden="true"></span>
-              <span>Chế độ Mock Data (Giai đoạn 1)</span>
+              <span>Hệ thống trực tuyến</span>
             </div>
             ${
               notificationsItem
@@ -200,7 +189,7 @@ export function renderAppLayout({
                 </span>
                 <span class="hidden sm:block text-right leading-tight">
                   <span class="block text-xs font-semibold text-ink">${escapeHtml(session.user.displayName)}</span>
-                  <span class="block text-[11px] text-ink-muted font-mono" translate="no">${escapeHtml(session.user.username)}</span>
+                  <span class="block text-[11px] text-ink-muted">${escapeHtml(actor.shortLabel)}</span>
                 </span>
                 ${iconSvg('chevronRight', 'account-chevron w-4 h-4')}
               </button>
@@ -210,7 +199,11 @@ export function renderAppLayout({
                   <p class="mt-0.5 text-xs text-ink-secondary">${escapeHtml(actor.label)}</p>
                   <p class="mt-1 text-[11px] text-ink-muted truncate">${escapeHtml(session.user.orgName)}</p>
                 </div>
-                <button type="button" id="btn-account-logout" class="ds-btn ds-btn-ghost ds-btn-sm mt-2 w-full justify-start text-status-error hover:bg-status-error-bg">
+                <a href="#/design-system" class="ds-btn ds-btn-ghost ds-btn-sm mt-2 w-full justify-start text-ink-secondary">
+                  ${iconSvg('palette', 'w-4 h-4')}
+                  <span>Chuẩn giao diện</span>
+                </a>
+                <button type="button" id="btn-account-logout" class="ds-btn ds-btn-ghost ds-btn-sm mt-1 w-full justify-start text-status-error hover:bg-status-error-bg">
                   ${iconSvg('logout', 'w-4 h-4')}
                   <span>Đăng xuất</span>
                 </button>
@@ -221,16 +214,19 @@ export function renderAppLayout({
 
         <!-- Main Content -->
         <main id="main-content" tabindex="-1" class="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto space-y-6">
-          <!-- Breadcrumb & Page Heading -->
-          <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+          <!-- Breadcrumb & Page Heading Hero -->
+          <div class="ds-page-hero flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div class="min-w-0">
               <nav aria-label="Breadcrumb" class="mb-2">
                 <ol class="flex items-center flex-wrap gap-1.5">
                   ${breadcrumbHtml}
                 </ol>
               </nav>
-              <h1 class="text-xl sm:text-2xl font-bold text-ink">${escapeHtml(pageTitle)}</h1>
-              ${pageSubtitle ? `<p class="mt-1 text-sm text-ink-secondary">${escapeHtml(pageSubtitle)}</p>` : ''}
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h1 class="text-xl sm:text-2xl font-bold text-ink tracking-tight">${escapeHtml(pageTitle)}</h1>
+                <span class="ds-badge ${actor.badgeClass}">${escapeHtml(actor.shortLabel)}</span>
+              </div>
+              ${pageSubtitle ? `<p class="mt-1.5 text-sm text-ink-secondary leading-relaxed">${escapeHtml(pageSubtitle)}</p>` : ''}
             </div>
             ${pageActionsHtml ? `<div class="flex flex-wrap items-center gap-2.5 shrink-0">${pageActionsHtml}</div>` : ''}
           </div>
@@ -370,6 +366,9 @@ export function bindLayoutEvents({ onLogout, onSwitchActor }) {
 
   document.addEventListener('click', (event) => {
     if (mobileSidebarOpen && event.target instanceof Element && event.target.closest('a[href^="#"]')) closeSidebar();
+    if (accountMenu && !accountMenu.hidden && event.target instanceof Element && accountMenu.contains(event.target) && event.target.closest('a[href^="#"]')) {
+      closeAccountMenu();
+    }
   }, { signal });
 
   document.getElementById('btn-account-logout')?.addEventListener('click', () => {

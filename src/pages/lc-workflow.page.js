@@ -1,10 +1,10 @@
 import { bindDataTableEvents, renderDataTableCard } from '../components/data-table.js';
 import { openConfirmModal } from '../components/modal.js';
 import { renderFormFields, renderInlineNotice, renderTimeline, formValues, showFieldErrors, escapeColumn } from '../components/page-helpers.js';
-import { renderStatusBadge } from '../components/badge.js';
+import { renderDomainBadge, renderStatusBadge } from '../components/badge.js';
 import { showToast } from '../components/toast.js';
 import { ACTOR_CODES } from '../constants/actors.js';
-import { MOCK_NGAN_HANG_LIEN_QUAN, MOCK_NHAN_VIEN, MOCK_TRANG_THAI } from '../mocks/db.mock.js';
+import { getMasterOptions } from '../services/master-data.service.js';
 import {
   completeDocumentCheck,
   createDeposit,
@@ -47,13 +47,16 @@ async function mountQueue({ session, renderShell, route }) {
   const render = async () => {
     renderShell({ breadcrumbs: [{ label: 'Tổng quan', path: actorRoute }, { label: title }], pageTitle: title, pageSubtitle: 'Hồ sơ được lọc theo bước xử lý phù hợp với vai trò.', contentHtml: '<div class="ds-card p-5" role="status">Đang tải hồ sơ…</div>' });
     try {
-      const response = await listApplications({
-        keyword: state.search,
-        statusId: state.statusId,
-        page: state.page,
-        size: state.size,
-        customerId: session.user.actorCode === ACTOR_CODES.CUSTOMER ? session.user.entityId : null,
-      });
+      const [response, masterOptions] = await Promise.all([
+        listApplications({
+          keyword: state.search,
+          statusId: state.statusId,
+          page: state.page,
+          size: state.size,
+          customerId: session.user.actorCode === ACTOR_CODES.CUSTOMER ? session.user.entityId : null,
+        }),
+        getMasterOptions(),
+      ]);
       state.page = response.meta.page;
       const columns = [
         escapeColumn('requestId', 'Mã hồ sơ', (row) => `<a class="font-mono text-xs font-semibold text-primary" href="#${isApproval ? `/manager/approvals/${encodeURIComponent(row.requestId)}` : isProposal ? `/credit/lc/${encodeURIComponent(row.requestId)}/proposal` : isAssessment ? `/credit/lc/${encodeURIComponent(row.requestId)}/assessment` : `/trade-ops/lc/${encodeURIComponent(row.requestId)}/check`}" translate="no">${escapeHtml(row.requestId)}</a>`),
@@ -73,10 +76,10 @@ async function mountQueue({ session, renderShell, route }) {
               : isAssessment
                 ? `<a class="ds-btn ds-btn-secondary ds-btn-sm" href="#/credit/lc/${encodeURIComponent(row.requestId)}/assessment">Thẩm định</a>`
                 : isIssuance
-                  ? `<a class="ds-btn ds-btn-secondary ds-btn-sm" href="#/trade-ops/lc/${encodeURIComponent(row.requestId)}/payments">Ký quỹ & phí</a><a class="ds-btn ds-btn-primary ds-btn-sm" href="#/trade-ops/lc/${encodeURIComponent(row.requestId)}/issue">Kiểm tra phát hành</a>`
+                  ? `<div class="flex flex-wrap justify-end gap-2"><a class="ds-btn ds-btn-secondary ds-btn-sm" href="#/trade-ops/lc/${encodeURIComponent(row.requestId)}/payments">Ký quỹ &amp; phí</a><a class="ds-btn ds-btn-primary ds-btn-sm" href="#/trade-ops/lc/${encodeURIComponent(row.requestId)}/issue">Kiểm tra phát hành</a></div>`
                   : isSupplement
                     ? `<a class="ds-btn ds-btn-secondary ds-btn-sm" href="#/trade-ops/lc/${encodeURIComponent(row.requestId)}/check">Xem yêu cầu</a>`
-                    : `<a class="ds-btn ds-btn-secondary ds-btn-sm" href="#/trade-ops/lc/${encodeURIComponent(row.requestId)}/check">Kiểm tra</a><button type="button" class="ds-btn ds-btn-primary ds-btn-sm mt-2" data-receive-id="${escapeHtml(row.requestId)}">Tiếp nhận</button>`,
+                    : `<div class="flex flex-wrap justify-end gap-2"><a class="ds-btn ds-btn-secondary ds-btn-sm" href="#/trade-ops/lc/${encodeURIComponent(row.requestId)}/check">Kiểm tra</a><button type="button" class="ds-btn ds-btn-primary ds-btn-sm" data-receive-id="${escapeHtml(row.requestId)}">Tiếp nhận</button></div>`,
         },
       ];
       const table = renderDataTableCard({
@@ -86,7 +89,7 @@ async function mountQueue({ session, renderShell, route }) {
         searchValue: state.search,
         searchPlaceholder: 'Mã hồ sơ, doanh nghiệp, bên thụ hưởng…',
         statusFilterValue: state.statusId,
-        statusOptions: MOCK_TRANG_THAI,
+        statusOptions: masterOptions.statuses,
         columns,
         rows: response.data,
         meta: { page: response.meta.page, pageSize: response.meta.size, totalItems: response.meta.total, totalPages: response.meta.totalPages },
@@ -136,22 +139,37 @@ async function mountDocumentCheck({ session, renderShell, route }) {
       <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.8fr)] gap-5">
         <div class="space-y-5">
           ${!canCheckDocuments ? renderInlineNotice(application.statusId === 'TT02' ? 'Tiếp nhận hồ sơ trước khi cập nhật kết quả kiểm tra.' : `Hồ sơ đang ở trạng thái ${application.statusName}; thao tác kiểm tra chứng từ chỉ khả dụng ở bước đang kiểm tra.`, 'warning') : ''}
-          <section class="ds-card p-5"><h2 class="text-base font-bold text-ink">Thông tin đối chiếu</h2>
-            <dl class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-              <div><dt class="text-xs text-ink-muted">Doanh nghiệp</dt><dd class="mt-1 font-medium">${escapeHtml(application.customerName)}</dd></div>
-              <div><dt class="text-xs text-ink-muted">Bên thụ hưởng</dt><dd class="mt-1 font-medium">${escapeHtml(application.beneficiaryName)}</dd></div>
-              <div><dt class="text-xs text-ink-muted">Hợp đồng</dt><dd class="mt-1 font-medium">${escapeHtml(application.contractNumber)}</dd></div>
-              <div><dt class="text-xs text-ink-muted">Hàng hóa</dt><dd class="mt-1 font-medium">${escapeHtml(application.goodsDescription)}</dd></div>
-              <div><dt class="text-xs text-ink-muted">Số tiền đề nghị</dt><dd class="mt-1 font-medium">${escapeHtml(formatCurrency(application.requestedAmount, application.currency))}</dd></div>
-              <div><dt class="text-xs text-ink-muted">Trạng thái</dt><dd class="mt-1">${renderStatusBadge(application.statusId, application.statusName)}</dd></div>
+          <section class="ds-card overflow-hidden">
+            <div class="ds-card-header-band flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-bold text-ink">Thông tin đối chiếu</h2>
+                <p class="text-xs text-ink-secondary mt-0.5">So sánh thông tin đề nghị với bộ chứng từ gốc</p>
+              </div>
+              ${renderStatusBadge(application.statusId, application.statusName)}
+            </div>
+            <dl class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Doanh nghiệp</dt><dd class="mt-1 font-semibold text-ink">${escapeHtml(application.customerName)}</dd></div>
+              <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Bên thụ hưởng</dt><dd class="mt-1 font-semibold text-ink">${escapeHtml(application.beneficiaryName)}</dd></div>
+              <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Hợp đồng ngoại thương</dt><dd class="mt-1 font-mono text-xs font-semibold text-ink">${escapeHtml(application.contractNumber)}</dd></div>
+              <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Số tiền đề nghị</dt><dd class="mt-1 font-mono font-bold text-primary tabular-nums">${escapeHtml(formatCurrency(application.requestedAmount, application.currency))}</dd></div>
+              <div class="sm:col-span-2 rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Mô tả hàng hóa</dt><dd class="mt-1 font-medium text-ink">${escapeHtml(application.goodsDescription)}</dd></div>
             </dl>
           </section>
-          <section class="ds-card p-5">
-            <h2 class="text-base font-bold text-ink">Kiểm tra từng chứng từ</h2>
-            <div class="mt-4 space-y-3">
+          <section class="ds-card overflow-hidden">
+            <div class="ds-card-header-band">
+              <h2 class="text-base font-bold text-ink">Kiểm tra từng chứng từ</h2>
+              <p class="text-xs text-ink-secondary mt-0.5">Đánh giá tính hợp lệ và ghi nhận nhận xét cho từng tệp chứng từ</p>
+            </div>
+            <div class="p-5 space-y-3">
               ${documents.length ? documents.map((document) => `
-                <form class="document-check-form rounded-lg border border-line p-4" data-document-id="${escapeHtml(document.maChungTu)}">
-                  <div class="flex flex-wrap justify-between gap-2"><h3 class="text-sm font-semibold text-ink">${escapeHtml(document.tenChungTu)}</h3><span class="font-mono text-xs text-ink-muted">${escapeHtml(document.tenFile)}</span></div>
+                <form class="document-check-form rounded-xl border border-line border-l-4 ${document.trangThaiKiemTra === 'HOP_LE' ? 'border-l-status-success' : document.trangThaiKiemTra === 'KHONG_HOP_LE' ? 'border-l-status-error' : 'border-l-status-warning'} p-4 bg-surface" data-document-id="${escapeHtml(document.maChungTu)}">
+                  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line">
+                    <div>
+                      <h3 class="text-sm font-bold text-ink">${escapeHtml(document.tenChungTu)}</h3>
+                      <span class="font-mono text-xs text-ink-muted">${escapeHtml(document.tenFile)}</span>
+                    </div>
+                    ${renderDomainBadge(document.trangThaiKiemTra)}
+                  </div>
                   <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <label><span class="ds-label">Kết quả</span><select name="checkStatus" class="ds-select" required><option value="HOP_LE" ${document.trangThaiKiemTra === 'HOP_LE' ? 'selected' : ''}>Hợp lệ</option><option value="KHONG_HOP_LE" ${document.trangThaiKiemTra === 'KHONG_HOP_LE' ? 'selected' : ''}>Không hợp lệ</option></select></label>
                     <label><span class="ds-label">Nội dung kiểm tra</span><input name="checkResult" class="ds-input" value="${escapeHtml(document.ketQuaKiemTra || '')}" required /></label>
@@ -161,25 +179,33 @@ async function mountDocumentCheck({ session, renderShell, route }) {
                 </form>`).join('') : renderInlineNotice('Chưa có chứng từ để kiểm tra.', 'warning')}
             </div>
           </section>
-          <section class="ds-card p-5">
-            <h2 class="text-base font-bold text-ink">Yêu cầu bổ sung</h2>
-            <form id="supplement-request-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
+          <section class="ds-card overflow-hidden">
+            <div class="ds-card-header-band">
+              <h2 class="text-base font-bold text-ink">Yêu cầu bổ sung</h2>
+              <p class="text-xs text-ink-secondary mt-0.5">Gửi yêu cầu giải trình hoặc bổ sung chứng từ tới doanh nghiệp</p>
+            </div>
+            <form id="supplement-request-form" class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
               <label class="sm:col-span-2"><span class="ds-label">Nội dung yêu cầu *</span><textarea class="ds-textarea" name="content" required minlength="10"></textarea></label>
               <label><span class="ds-label">Hạn phản hồi *</span><input class="ds-input" name="dueDate" type="date" required min="${new Date().toISOString().slice(0, 10)}" /></label>
               <div class="flex items-end justify-end"><button class="ds-btn ds-btn-secondary" type="submit">Gửi yêu cầu bổ sung</button></div>
             </form>
           </section>
-          <section class="ds-card p-5">
-            <h2 class="text-base font-bold text-ink">Hoàn tất kiểm tra</h2>
-            <p class="mt-1 text-xs text-ink-muted">Chỉ hoàn tất khi chứng từ bắt buộc đã có và tất cả chứng từ đều đạt.</p>
-            <form id="complete-check-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <section class="ds-card overflow-hidden">
+            <div class="ds-card-header-band">
+              <h2 class="text-base font-bold text-ink">Hoàn tất kiểm tra</h2>
+              <p class="mt-0.5 text-xs text-ink-muted">Chỉ hoàn tất khi chứng từ bắt buộc đã có và tất cả chứng từ đều đạt.</p>
+            </div>
+            <form id="complete-check-form" class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label><span class="ds-label">Kết luận *</span><select class="ds-select" name="conclusion" required><option value="">Chọn kết luận</option><option value="HOP_LE">Hồ sơ hợp lệ</option></select></label>
               <label><span class="ds-label">Ghi chú</span><input class="ds-input" name="note" /></label>
               <div class="sm:col-span-2 flex justify-end"><button type="submit" class="ds-btn ds-btn-primary">Hoàn tất kiểm tra</button></div>
             </form>
           </section>
         </div>
-        <aside class="ds-card p-5 h-fit"><h2 class="text-base font-bold text-ink mb-4">Lịch sử xử lý</h2>${renderTimeline(historyResponse.data)}</aside>
+        <aside class="ds-card overflow-hidden h-fit">
+          <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Lịch sử xử lý</h2></div>
+          <div class="p-5">${renderTimeline(historyResponse.data)}</div>
+        </aside>
       </div>
     `,
   });
@@ -236,55 +262,63 @@ async function mountAssessment({ session, renderShell, route }) {
     contentHtml: `
       <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)] gap-5">
         <div class="space-y-5">
-          <section class="ds-card p-5">
-            <h2 class="text-base font-bold text-ink">Hạn mức và điều kiện đề nghị</h2>
-            <dl class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-              <div><dt class="text-xs text-ink-muted">Số tiền L/C</dt><dd class="mt-1 font-semibold">${escapeHtml(formatCurrency(application.requestedAmount, application.currency))}</dd></div>
-              <div><dt class="text-xs text-ink-muted">Tỷ lệ ký quỹ đề nghị</dt><dd class="mt-1 font-semibold">${escapeHtml(application.requestedDepositRate)}%</dd></div>
-              <div><dt class="text-xs text-ink-muted">Hạn mức</dt><dd class="mt-1 font-semibold">${escapeHtml(creditLimit?.maHanMuc || 'Chưa gắn hạn mức')}</dd></div>
-              <div><dt class="text-xs text-ink-muted">Điều kiện ký quỹ</dt><dd class="mt-1 font-semibold">${escapeHtml(creditLimit?.dieuKienKyQuy || 'Chưa có dữ liệu')}</dd></div>
-            </dl>
-            ${renderInlineNotice(collateralRequired ? 'Tỷ lệ ký quỹ dưới 100%: bắt buộc ghi nhận thẩm định tài sản bảo đảm trước khi trình duyệt.' : 'Tỷ lệ ký quỹ 100%: bỏ qua thẩm định tài sản bảo đảm theo quy tắc đặc tả.', collateralRequired ? 'warning' : 'info')}
+          <section class="ds-card overflow-hidden">
+            <div class="ds-card-header-band">
+              <h2 class="text-base font-bold text-ink">Hạn mức và điều kiện đề nghị</h2>
+              <p class="text-xs text-ink-secondary mt-0.5">Đối chiếu giá trị đề nghị, tỷ lệ ký quỹ và điều kiện hạn mức</p>
+            </div>
+            <div class="p-5 space-y-4">
+              <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Số tiền L/C</dt><dd class="mt-1 font-mono font-bold text-primary tabular-nums">${escapeHtml(formatCurrency(application.requestedAmount, application.currency))}</dd></div>
+                <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Tỷ lệ ký quỹ đề nghị</dt><dd class="mt-1 font-mono font-semibold text-ink">${escapeHtml(application.requestedDepositRate)}%</dd></div>
+                <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Hạn mức</dt><dd class="mt-1 font-mono font-semibold text-ink">${escapeHtml(creditLimit?.maHanMuc || 'Chưa gắn hạn mức')}</dd></div>
+                <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Điều kiện ký quỹ</dt><dd class="mt-1 font-medium text-ink">${escapeHtml(creditLimit?.dieuKienKyQuy || 'Chưa có dữ liệu')}</dd></div>
+              </dl>
+              ${renderInlineNotice(collateralRequired ? 'Tỷ lệ ký quỹ dưới 100%: bắt buộc ghi nhận thẩm định tài sản bảo đảm trước khi trình duyệt.' : 'Tỷ lệ ký quỹ 100%: không yêu cầu thẩm định tài sản bảo đảm.', collateralRequired ? 'warning' : 'info')}
+            </div>
           </section>
           ${isCredit && collateralRequired ? `
-            <section class="ds-card p-5">
-              <h2 class="text-base font-bold text-ink">Thẩm định tài sản bảo đảm</h2>
-              ${collateralAssessment ? renderInlineNotice(`Đã ghi nhận: ${collateralAssessment.conclusion}. ${collateralAssessment.assessmentNote}`, 'success') : ''}
-              <form id="collateral-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
-                <label><span class="ds-label">Kết luận *</span><select class="ds-select" name="conclusion" required><option value="">Chọn kết luận</option><option value="DAP_UNG">Đáp ứng</option><option value="KHONG_DAP_UNG">Không đáp ứng</option></select></label>
-                <label><span class="ds-label">Thời điểm thẩm định</span><input class="ds-input" name="assessedAt" type="datetime-local" /></label>
-                <label class="sm:col-span-2"><span class="ds-label">Ý kiến thẩm định *</span><textarea class="ds-textarea" name="assessmentNote" required minlength="5"></textarea></label>
-                <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-primary" type="submit">Ghi nhận thẩm định</button></div>
-              </form>
+            <section class="ds-card overflow-hidden">
+              <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Thẩm định tài sản bảo đảm</h2></div>
+              <div class="p-5">
+                ${collateralAssessment ? renderInlineNotice(`Đã ghi nhận: ${collateralAssessment.conclusion === 'DAP_UNG' ? 'Đáp ứng' : 'Không đáp ứng'}. ${collateralAssessment.assessmentNote}`, 'success') : ''}
+                <form id="collateral-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
+                  <label><span class="ds-label">Kết luận *</span><select class="ds-select" name="conclusion" required><option value="">Chọn kết luận</option><option value="DAP_UNG">Đáp ứng</option><option value="KHONG_DAP_UNG">Không đáp ứng</option></select></label>
+                  <label><span class="ds-label">Thời điểm thẩm định</span><input class="ds-input" name="assessedAt" type="datetime-local" /></label>
+                  <label class="sm:col-span-2"><span class="ds-label">Ý kiến thẩm định *</span><textarea class="ds-textarea" name="assessmentNote" required minlength="5"></textarea></label>
+                  <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-primary" type="submit">Ghi nhận thẩm định</button></div>
+                </form>
+              </div>
             </section>` : ''}
           ${!isCredit ? `
-            <section class="ds-card p-5">
-              <h2 class="text-base font-bold text-ink">Kiểm tra điều kiện</h2>
-              ${conditionCheck ? renderInlineNotice(`Đã ghi nhận kết luận: ${conditionCheck.conclusion}.`, conditionCheck.conclusion === 'DAP_UNG' ? 'success' : 'error') : ''}
-              <form id="condition-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
-                ${renderFormFields([
-                  { name: 'creditLimitCheck', label: 'Đánh giá hạn mức', type: 'textarea', required: true },
-                  { name: 'depositRatioCheck', label: 'Đánh giá tỷ lệ ký quỹ', type: 'textarea', required: true },
-                  { name: 'lcConditionsCheck', label: 'Điều kiện mở L/C', type: 'textarea', required: true },
-                  { name: 'conclusion', label: 'Kết luận', type: 'select', required: true, options: ['DAP_UNG', 'KHONG_DAP_UNG'] },
-                  { name: 'note', label: 'Ghi chú', type: 'textarea', className: 'sm:col-span-2' },
-                ], conditionCheck || {}, {}, { prefix: 'condition-form' })}
-                <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-primary" type="submit">Lưu kết quả thẩm định</button></div>
-              </form>
+            <section class="ds-card overflow-hidden">
+              <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Kiểm tra điều kiện</h2></div>
+              <div class="p-5">
+                ${conditionCheck ? renderInlineNotice(`Đã ghi nhận kết luận: ${conditionCheck.conclusion === 'DAP_UNG' ? 'Đáp ứng' : 'Không đáp ứng'}.`, conditionCheck.conclusion === 'DAP_UNG' ? 'success' : 'error') : ''}
+                <form id="condition-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
+                  ${renderFormFields([
+                    { name: 'creditLimitCheck', label: 'Đánh giá hạn mức', type: 'textarea', required: true },
+                    { name: 'depositRatioCheck', label: 'Đánh giá tỷ lệ ký quỹ', type: 'textarea', required: true },
+                    { name: 'lcConditionsCheck', label: 'Điều kiện mở L/C', type: 'textarea', required: true },
+                    { name: 'conclusion', label: 'Kết luận', type: 'select', required: true, options: [{ value: 'DAP_UNG', label: 'Đáp ứng' }, { value: 'KHONG_DAP_UNG', label: 'Không đáp ứng' }] },
+                    { name: 'note', label: 'Ghi chú', type: 'textarea', className: 'sm:col-span-2' },
+                  ], conditionCheck || {}, {}, { prefix: 'condition-form' })}
+                  <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-primary" type="submit">Lưu kết quả thẩm định</button></div>
+                </form>
+              </div>
             </section>` : ''}
           ${collateralRequired && !isCredit && (!collateralAssessment || collateralAssessment.conclusion !== 'DAP_UNG') ? renderInlineNotice('Chưa có kết luận tài sản bảo đảm đáp ứng từ Tín dụng; chưa thể trình duyệt.', 'warning') : ''}
           ${conditionCheck?.conclusion === 'DAP_UNG' && (!collateralRequired || collateralAssessment?.conclusion === 'DAP_UNG') ? `<a href="#/credit/lc/${encodeURIComponent(route.requestId)}/proposal" class="ds-btn ds-btn-primary">${iconSvg('document', 'w-4 h-4')}Chuyển sang lập đề xuất</a>` : ''}
         </div>
-        <aside class="ds-card p-5 h-fit">
-          <h2 class="text-base font-bold text-ink">Tóm tắt hồ sơ</h2>
-          <div class="mt-4 space-y-3 text-sm">
-            <p><span class="text-ink-muted">Bên thụ hưởng:</span> ${escapeHtml(application.beneficiaryName)}</p>
+        <aside class="ds-card overflow-hidden h-fit">
+          <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Tóm tắt hồ sơ</h2></div>
+          <div class="p-5 space-y-3 text-sm">
+            <p><span class="text-ink-muted">Bên thụ hưởng:</span> <strong class="text-ink">${escapeHtml(application.beneficiaryName)}</strong></p>
             <p><span class="text-ink-muted">Loại L/C:</span> ${escapeHtml(application.lcTypeName)}</p>
-            <p><span class="text-ink-muted">Trạng thái:</span> ${renderStatusBadge(application.statusId, application.statusName)}</p>
-            <p><span class="text-ink-muted">Điều kiện kết quả:</span> ${conditionCheck ? escapeHtml(conditionCheck.conclusion) : 'Chưa ghi nhận'}</p>
-            <p><span class="text-ink-muted">Tài sản bảo đảm:</span> ${collateralRequired ? collateralAssessment ? escapeHtml(collateralAssessment.conclusion) : 'Chờ thẩm định' : 'Không áp dụng (100%)'}</p>
+            <p class="flex items-center justify-between gap-2"><span class="text-ink-muted">Trạng thái:</span> ${renderStatusBadge(application.statusId, application.statusName)}</p>
+            <p class="flex items-center justify-between gap-2"><span class="text-ink-muted">Điều kiện mở L/C:</span> <strong class="text-ink">${conditionCheck ? (conditionCheck.conclusion === 'DAP_UNG' ? 'Đáp ứng' : 'Không đáp ứng') : 'Chưa ghi nhận'}</strong></p>
+            <p class="flex items-center justify-between gap-2"><span class="text-ink-muted">Tài sản bảo đảm:</span> <strong class="text-ink">${collateralRequired ? collateralAssessment ? (collateralAssessment.conclusion === 'DAP_UNG' ? 'Đáp ứng' : 'Không đáp ứng') : 'Chờ thẩm định' : 'Không áp dụng (100%)'}</strong></p>
           </div>
-          ${renderInlineNotice('Kết quả kiểm tra điều kiện và tài sản bảo đảm chỉ lưu trong phiên mock; cách lưu Backend cần xác nhận.', 'warning')}
         </aside>
       </div>
     `,
@@ -325,22 +359,31 @@ async function mountProposal({ session, renderShell, route }) {
     pageSubtitle: `${application.customerName} • ${application.contractNumber}`,
     contentHtml: `
       <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)] gap-5">
-        <section class="ds-card p-5">
-          <h2 class="text-base font-bold text-ink">Tóm tắt đề xuất</h2>
-          <dl class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-            <div><dt class="text-xs text-ink-muted">Bên thụ hưởng</dt><dd class="mt-1 font-medium">${escapeHtml(application.beneficiaryName)}</dd></div>
-            <div><dt class="text-xs text-ink-muted">Loại L/C</dt><dd class="mt-1 font-medium">${escapeHtml(application.lcTypeName)}</dd></div>
-            <div><dt class="text-xs text-ink-muted">Số tiền</dt><dd class="mt-1 font-medium">${escapeHtml(formatCurrency(application.requestedAmount, application.currency))}</dd></div>
-            <div><dt class="text-xs text-ink-muted">Ký quỹ đề nghị</dt><dd class="mt-1 font-medium">${escapeHtml(application.requestedDepositRate)}%</dd></div>
-            <div><dt class="text-xs text-ink-muted">Trạng thái</dt><dd class="mt-1">${renderStatusBadge(application.statusId, application.statusName)}</dd></div>
-            <div><dt class="text-xs text-ink-muted">Phê duyệt mới nhất</dt><dd class="mt-1 font-medium">${escapeHtml(application.latestApproval?.ketQua || 'Chưa trình')}</dd></div>
-          </dl>
-          <form id="proposal-form" class="mt-6" novalidate>
-            <label><span class="ds-label">Ý kiến đề xuất *</span><textarea name="opinion" class="ds-textarea" minlength="10" required></textarea></label>
-            <div class="mt-4 flex justify-end"><button type="submit" class="ds-btn ds-btn-primary">Trình cấp quản lý phê duyệt</button></div>
-          </form>
+        <section class="ds-card overflow-hidden">
+          <div class="ds-card-header-band flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-ink">Tóm tắt đề xuất</h2>
+              <p class="text-xs text-ink-secondary mt-0.5">Kiểm tra thông số trước khi trình Cấp quản lý phê duyệt</p>
+            </div>
+            ${renderStatusBadge(application.statusId, application.statusName)}
+          </div>
+          <div class="p-5">
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+              <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Bên thụ hưởng</dt><dd class="mt-1 font-semibold text-ink">${escapeHtml(application.beneficiaryName)}</dd></div>
+              <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Loại L/C</dt><dd class="mt-1 font-semibold text-ink">${escapeHtml(application.lcTypeName)}</dd></div>
+              <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Số tiền đề nghị</dt><dd class="mt-1 font-mono font-bold text-primary tabular-nums">${escapeHtml(formatCurrency(application.requestedAmount, application.currency))}</dd></div>
+              <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Ký quỹ đề nghị</dt><dd class="mt-1 font-mono font-semibold text-ink">${escapeHtml(application.requestedDepositRate)}%</dd></div>
+            </dl>
+            <form id="proposal-form" class="mt-6 pt-5 border-t border-line" novalidate>
+              <label><span class="ds-label">Ý kiến đề xuất trình duyệt *</span><textarea name="opinion" class="ds-textarea" minlength="10" required placeholder="Nêu rõ cơ sở thẩm định hạn mức, tỷ lệ ký quỹ và kiến nghị phê duyệt…"></textarea></label>
+              <div class="mt-4 flex justify-end"><button type="submit" class="ds-btn ds-btn-primary">Trình cấp quản lý phê duyệt</button></div>
+            </form>
+          </div>
         </section>
-        <aside class="ds-card p-5"><h2 class="text-base font-bold text-ink mb-4">Lịch sử</h2>${renderTimeline(history.data)}</aside>
+        <aside class="ds-card overflow-hidden h-fit">
+          <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Lịch sử xử lý</h2></div>
+          <div class="p-5">${renderTimeline(history.data)}</div>
+        </aside>
       </div>
     `,
   });
@@ -369,23 +412,35 @@ async function mountApproval({ session, renderShell, route }) {
     contentHtml: `
       <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1.3fr)_minmax(300px,0.7fr)] gap-5">
         <div class="space-y-5">
-          <section class="ds-card p-5">
-            <h2 class="text-base font-bold text-ink">Thông tin xem xét</h2>
-            <dl class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-              <div><dt class="text-xs text-ink-muted">Doanh nghiệp</dt><dd class="mt-1 font-medium">${escapeHtml(application.customerName)}</dd></div>
-              <div><dt class="text-xs text-ink-muted">Bên thụ hưởng</dt><dd class="mt-1 font-medium">${escapeHtml(application.beneficiaryName)}</dd></div>
-              <div><dt class="text-xs text-ink-muted">Loại L/C</dt><dd class="mt-1 font-medium">${escapeHtml(application.lcTypeName)}</dd></div>
-              <div><dt class="text-xs text-ink-muted">Số tiền</dt><dd class="mt-1 font-medium">${escapeHtml(formatCurrency(application.requestedAmount, application.currency))}</dd></div>
-              <div><dt class="text-xs text-ink-muted">Ký quỹ</dt><dd class="mt-1 font-medium">${escapeHtml(application.requestedDepositRate)}%</dd></div>
-              <div><dt class="text-xs text-ink-muted">Trạng thái</dt><dd class="mt-1">${renderStatusBadge(application.statusId, application.statusName)}</dd></div>
-            </dl>
-            <h3 class="mt-5 text-sm font-semibold text-ink">Đề xuất nhân viên</h3>
-            <p class="mt-2 text-sm text-ink-secondary">${escapeHtml(latest?.yKien || 'Chưa có ý kiến đề xuất.')}</p>
-            ${latest ? renderInlineNotice(`Lần trình ${latest.lanPheDuyet} • ${latest.capPheDuyet}`, 'info') : ''}
+          <section class="ds-card overflow-hidden">
+            <div class="ds-card-header-band flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-bold text-ink">Thông tin xem xét</h2>
+                <p class="text-xs text-ink-secondary mt-0.5">Hồ sơ trình Ban Phê duyệt xem xét cấp Thư tín dụng</p>
+              </div>
+              ${renderStatusBadge(application.statusId, application.statusName)}
+            </div>
+            <div class="p-5 space-y-5">
+              <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Doanh nghiệp</dt><dd class="mt-1 font-semibold text-ink">${escapeHtml(application.customerName)}</dd></div>
+                <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Bên thụ hưởng</dt><dd class="mt-1 font-semibold text-ink">${escapeHtml(application.beneficiaryName)}</dd></div>
+                <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Loại L/C</dt><dd class="mt-1 font-semibold text-ink">${escapeHtml(application.lcTypeName)}</dd></div>
+                <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Số tiền đề nghị</dt><dd class="mt-1 font-mono font-bold text-primary tabular-nums">${escapeHtml(formatCurrency(application.requestedAmount, application.currency))}</dd></div>
+                <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Ký quỹ đề nghị</dt><dd class="mt-1 font-mono font-semibold text-ink">${escapeHtml(application.requestedDepositRate)}%</dd></div>
+                ${latest ? `<div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Lần trình</dt><dd class="mt-1 font-semibold text-ink">Lần ${escapeHtml(latest.lanPheDuyet)}</dd></div>` : ''}
+              </dl>
+              <div class="rounded-xl border border-primary-border bg-primary-soft/60 p-4">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-primary">Đề xuất thẩm định</h3>
+                <p class="mt-1.5 text-sm text-ink leading-relaxed">${escapeHtml(latest?.yKien || 'Chưa có ý kiến đề xuất.')}</p>
+              </div>
+            </div>
           </section>
-          <section class="ds-card p-5">
-            <h2 class="text-base font-bold text-ink">Quyết định</h2>
-            <form id="approval-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
+          <section class="ds-card overflow-hidden">
+            <div class="ds-card-header-band">
+              <h2 class="text-base font-bold text-ink">Quyết định phê duyệt</h2>
+              <p class="text-xs text-ink-secondary mt-0.5">Chọn quyết định và ghi nhận ý kiến chỉ đạo</p>
+            </div>
+            <form id="approval-form" class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
               <label><span class="ds-label">Quyết định *</span><select class="ds-select" name="decision" required><option value="">Chọn quyết định</option><option value="approve">Phê duyệt</option><option value="reject">Từ chối</option></select></label>
               <label class="sm:col-span-2"><span class="ds-label">Ý kiến *</span><textarea class="ds-textarea" name="opinion" required minlength="5"></textarea></label>
               <label class="sm:col-span-2"><span class="ds-label">Lý do từ chối (bắt buộc nếu từ chối)</span><textarea class="ds-textarea" name="rejectionReason"></textarea></label>
@@ -393,7 +448,10 @@ async function mountApproval({ session, renderShell, route }) {
             </form>
           </section>
         </div>
-        <aside class="ds-card p-5 h-fit"><h2 class="text-base font-bold text-ink mb-4">Lịch sử xử lý</h2>${renderTimeline(history.data)}</aside>
+        <aside class="ds-card overflow-hidden h-fit">
+          <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Lịch sử xử lý</h2></div>
+          <div class="p-5">${renderTimeline(history.data)}</div>
+        </aside>
       </div>
     `,
   });
@@ -412,7 +470,7 @@ async function mountApproval({ session, renderShell, route }) {
     } else {
       openConfirmModal({
         title: 'Xác nhận phê duyệt hồ sơ',
-        description: 'Quyết định được ghi vào lịch sử xử lý mock.',
+        description: 'Quyết định phê duyệt sẽ được ghi nhận vào hồ sơ và chuyển sang bước ký quỹ, thu phí.',
         confirmLabel: 'Phê duyệt',
         onConfirm: () => saveDecision(form, values),
       });
@@ -441,11 +499,12 @@ async function mountPayments({ session, renderShell, route }) {
     pageSubtitle: `${route.requestId} • ${application.customerName}`,
     contentHtml: `
       <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        <section class="ds-card p-5">
-          <h2 class="text-base font-bold text-ink">Điều kiện ký quỹ</h2>
-          <p class="mt-2 text-sm text-ink-secondary">Tỷ lệ đề nghị: <strong>${escapeHtml(application.requestedDepositRate)}%</strong> — số tiền hồ sơ: <strong>${escapeHtml(formatCurrency(application.requestedAmount, application.currency))}</strong></p>
-          <p class="mt-1 text-xs text-ink-muted">Mock không chuyển tiền; việc nhập ngày nộp chỉ ghi nhận trạng thái mô phỏng.</p>
-          <form id="deposit-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <section class="ds-card overflow-hidden">
+          <div class="ds-card-header-band">
+            <h2 class="text-base font-bold text-ink">Điều kiện ký quỹ</h2>
+            <p class="mt-0.5 text-xs text-ink-secondary">Tỷ lệ đề nghị: <strong>${escapeHtml(application.requestedDepositRate)}%</strong> — Giá trị hồ sơ: <strong class="font-mono">${escapeHtml(formatCurrency(application.requestedAmount, application.currency))}</strong></p>
+          </div>
+          <form id="deposit-form" class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label><span class="ds-label">Số tiền *</span><input class="ds-input" type="number" step="0.01" min="0.01" name="amount" required /></label>
             <label><span class="ds-label">Loại tiền *</span><select name="currency" class="ds-select" required><option value="${escapeHtml(application.currency)}">${escapeHtml(application.currency)}</option></select></label>
             <label><span class="ds-label">Tỷ lệ ký quỹ (%)</span><input class="ds-input" name="depositRatio" type="number" min="0" max="100" step="0.01" value="${escapeHtml(application.requestedDepositRate)}" /></label>
@@ -455,9 +514,12 @@ async function mountPayments({ session, renderShell, route }) {
             <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-primary" type="submit">Ghi nhận ký quỹ</button></div>
           </form>
         </section>
-        <section class="ds-card p-5">
-          <h2 class="text-base font-bold text-ink">Ghi nhận phí</h2>
-          <form id="fee-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <section class="ds-card overflow-hidden">
+          <div class="ds-card-header-band">
+            <h2 class="text-base font-bold text-ink">Ghi nhận phí</h2>
+            <p class="mt-0.5 text-xs text-ink-secondary">Ghi nhận phí phát hành L/C, điện SWIFT và các loại phí liên quan</p>
+          </div>
+          <form id="fee-form" class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label><span class="ds-label">Loại phí *</span><input class="ds-input" name="feeType" required /></label>
             <label><span class="ds-label">Số tiền *</span><input class="ds-input" type="number" min="0.01" step="0.01" name="amount" required /></label>
             <label><span class="ds-label">Loại tiền *</span><select name="currency" class="ds-select" required><option value="${escapeHtml(application.currency)}">${escapeHtml(application.currency)}</option></select></label>
@@ -466,13 +528,17 @@ async function mountPayments({ session, renderShell, route }) {
             <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-secondary" type="submit">Ghi nhận phí</button></div>
           </form>
         </section>
-        <section class="ds-card p-5">
-          <h2 class="text-base font-bold text-ink mb-3">Các khoản ký quỹ</h2>
-          ${deposits.length ? `<div class="overflow-x-auto"><table class="ds-table"><thead><tr><th>Mã</th><th>Số tiền</th><th>Ngày nộp</th><th>Trạng thái</th><th>Phương thức</th><th>Thao tác</th></tr></thead><tbody>${deposits.map((item) => `<tr><td>${escapeHtml(item.maKyQuy)}</td><td>${escapeHtml(formatCurrency(item.soTienKyQuy, item.loaiTien))}</td><td>${escapeHtml(formatDate(item.ngayNop))}</td><td>${escapeHtml(item.trangThai)}</td><td>${escapeHtml(item.phuongThucNop)}</td><td>${item.trangThai !== 'DA_THU' ? `<button type="button" class="ds-btn ds-btn-secondary ds-btn-sm" data-collect-deposit="${escapeHtml(item.maKyQuy)}">Ghi nhận đã thu</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="text-sm text-ink-muted">Chưa ghi nhận khoản ký quỹ.</p>'}
+        <section class="ds-card overflow-hidden">
+          <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Các khoản ký quỹ</h2></div>
+          <div class="p-0">
+            ${deposits.length ? `<div class="overflow-x-auto"><table class="ds-table"><thead><tr><th>Mã</th><th>Số tiền</th><th>Ngày nộp</th><th>Trạng thái</th><th>Phương thức</th><th>Thao tác</th></tr></thead><tbody>${deposits.map((item) => `<tr><td class="font-mono text-xs">${escapeHtml(item.maKyQuy)}</td><td class="font-mono text-xs tabular-nums">${escapeHtml(formatCurrency(item.soTienKyQuy, item.loaiTien))}</td><td>${escapeHtml(formatDate(item.ngayNop))}</td><td>${renderDomainBadge(item.trangThai)}</td><td>${escapeHtml(item.phuongThucNop)}</td><td>${item.trangThai !== 'DA_THU' ? `<button type="button" class="ds-btn ds-btn-secondary ds-btn-sm" data-collect-deposit="${escapeHtml(item.maKyQuy)}">Ghi nhận đã thu</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="p-5 text-sm text-ink-muted">Chưa ghi nhận khoản ký quỹ.</p>'}
+          </div>
         </section>
-        <section class="ds-card p-5">
-          <h2 class="text-base font-bold text-ink mb-3">Các khoản phí</h2>
-          ${fees.length ? `<div class="overflow-x-auto"><table class="ds-table"><thead><tr><th>Mã</th><th>Loại phí</th><th>Số tiền</th><th>Ngày thu</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${fees.map((item) => `<tr><td>${escapeHtml(item.maPhi)}</td><td>${escapeHtml(item.loaiPhi)}</td><td>${escapeHtml(formatCurrency(item.soTien, item.loaiTien))}</td><td>${escapeHtml(formatDate(item.ngayThu))}</td><td>${escapeHtml(item.trangThaiThu)}</td><td>${item.trangThaiThu !== 'DA_THU' ? `<button type="button" class="ds-btn ds-btn-secondary ds-btn-sm" data-collect-fee="${escapeHtml(item.maPhi)}">Ghi nhận đã thu</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="text-sm text-ink-muted">Chưa ghi nhận khoản phí.</p>'}
+        <section class="ds-card overflow-hidden">
+          <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Các khoản phí</h2></div>
+          <div class="p-0">
+            ${fees.length ? `<div class="overflow-x-auto"><table class="ds-table"><thead><tr><th>Mã</th><th>Loại phí</th><th>Số tiền</th><th>Ngày thu</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${fees.map((item) => `<tr><td class="font-mono text-xs">${escapeHtml(item.maPhi)}</td><td>${escapeHtml(item.loaiPhi)}</td><td class="font-mono text-xs tabular-nums">${escapeHtml(formatCurrency(item.soTien, item.loaiTien))}</td><td>${escapeHtml(formatDate(item.ngayThu))}</td><td>${renderDomainBadge(item.trangThaiThu)}</td><td>${item.trangThaiThu !== 'DA_THU' ? `<button type="button" class="ds-btn ds-btn-secondary ds-btn-sm" data-collect-fee="${escapeHtml(item.maPhi)}">Ghi nhận đã thu</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="p-5 text-sm text-ink-muted">Chưa ghi nhận khoản phí.</p>'}
+          </div>
         </section>
       </div>
     `,
@@ -484,7 +550,7 @@ async function mountPayments({ session, renderShell, route }) {
       const isDeposit = Boolean(button.dataset.collectDeposit);
       openConfirmModal({
         title: `Ghi nhận đã thu ${isDeposit ? 'ký quỹ' : 'phí'}?`,
-        description: 'Đây là thao tác ghi nhận trong dữ liệu mock; không chuyển hoặc thu tiền thật.',
+        description: `Xác nhận cập nhật trạng thái đã thu khoản ${isDeposit ? 'ký quỹ' : 'phí'} cho hồ sơ này.`,
         confirmLabel: 'Ghi nhận',
         onConfirm: async () => {
           try {
@@ -529,14 +595,15 @@ const draftFields = [
 ];
 
 async function mountLetterDraft({ renderShell, route }) {
-  const draft = getLetterDraft(route.requestId);
+  const [draft, masterOptions] = await Promise.all([getLetterDraft(route.requestId), getMasterOptions()]);
+  const banksList = masterOptions.banks || [];
   const fields = draftFields.map(([name, label, type]) => ({ name, label, type: type || 'text', required: ['quyTacApDung', 'ngayHetHan', 'noiHetHan', 'dieuKhoanThanhToan', 'moTaHangHoa', 'chungTuYeuCau'].includes(name), className: type === 'textarea' ? 'md:col-span-2' : '' }));
   let participatingBanks = draft.participatingBanks?.length ? draft.participatingBanks.map((bank) => ({ ...bank })) : [{}];
   const renderBanks = () => participatingBanks.map((bank, index) => `
     <article class="participating-bank-row rounded-lg border border-line p-4" data-bank-index="${index}">
       <div class="flex items-center justify-between gap-3"><h3 class="text-sm font-semibold text-ink">Ngân hàng tham gia ${index + 1}</h3>${participatingBanks.length > 1 ? `<button type="button" class="ds-btn ds-btn-ghost ds-btn-sm" data-remove-bank="${index}">Xóa</button>` : ''}</div>
       <div class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <label><span class="ds-label">Ngân hàng *</span><select class="ds-select" name="bankId" required><option value="">Chọn ngân hàng</option>${MOCK_NGAN_HANG_LIEN_QUAN.map((item) => `<option value="${escapeHtml(item.maNganHang)}" ${bank.bankId === item.maNganHang ? 'selected' : ''}>${escapeHtml(item.tenNganHang)} (${escapeHtml(item.maSWIFT)})</option>`).join('')}</select></label>
+        <label><span class="ds-label">Ngân hàng *</span><select class="ds-select" name="bankId" required><option value="">Chọn ngân hàng</option>${banksList.map((item) => `<option value="${escapeHtml(item.maNganHang)}" ${bank.bankId === item.maNganHang ? 'selected' : ''}>${escapeHtml(item.tenNganHang)} (${escapeHtml(item.maSWIFT)})</option>`).join('')}</select></label>
         <label><span class="ds-label">Vai trò ngân hàng *</span><input class="ds-input" name="bankRole" value="${escapeHtml(bank.bankRole || '')}" required /></label>
         <label><span class="ds-label">Phương thức thực hiện *</span><input class="ds-input" name="executionMethod" value="${escapeHtml(bank.executionMethod || '')}" required /></label>
       </div>
@@ -549,26 +616,25 @@ async function mountLetterDraft({ renderShell, route }) {
   renderShell({
     breadcrumbs: [{ label: 'Ký quỹ & Phí', path: `/trade-ops/lc/${route.requestId}/payments` }, { label: 'Soạn nội dung L/C' }],
     pageTitle: 'Soạn nội dung thư tín dụng',
-    pageSubtitle: `Hồ sơ ${route.requestId} • Bản nháp trong phiên mock, chưa lưu Backend.`,
+    pageSubtitle: `Hồ sơ ${route.requestId} • Soạn thảo và kiểm tra nội dung trước khi phát hành.`,
     contentHtml: `
-      ${renderInlineNotice('THUTINDUNG chưa có trạng thái nháp trong lược đồ. Nội dung dưới đây chỉ được lưu trong bộ nhớ của phiên Mock Service; chưa tạo bản ghi phát hành.', 'warning')}
-      <section class="ds-card p-5 sm:p-6">
-        <dl class="mb-5 grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg bg-surface-subtle p-4 text-sm">
-          <div><dt class="text-xs text-ink-muted">Số L/C</dt><dd class="mt-1 font-mono font-semibold">${escapeHtml(draft.soLC || 'Sinh khi phát hành mock')}</dd></div>
-          <div><dt class="text-xs text-ink-muted">Số tiền</dt><dd class="mt-1 font-semibold">${escapeHtml(formatCurrency(draft.soTien, draft.loaiTien))}</dd></div>
-          <div><dt class="text-xs text-ink-muted">Loại tiền</dt><dd class="mt-1 font-semibold">${escapeHtml(draft.loaiTien || '—')}</dd></div>
-        </dl>
-        <form id="letter-draft-form" novalidate>
+      <section class="ds-card overflow-hidden">
+        <div class="ds-card-header-band grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+          <div><p class="text-xs text-ink-muted">Số L/C</p><p class="mt-0.5 font-mono font-bold text-ink">${escapeHtml(draft.soLC || 'Cấp khi phát hành')}</p></div>
+          <div><p class="text-xs text-ink-muted">Số tiền L/C</p><p class="mt-0.5 font-mono font-bold text-primary tabular-nums">${escapeHtml(formatCurrency(draft.soTien, draft.loaiTien))}</p></div>
+          <div><p class="text-xs text-ink-muted">Loại tiền</p><p class="mt-0.5 font-semibold text-ink">${escapeHtml(draft.loaiTien || '—')}</p></div>
+        </div>
+        <form id="letter-draft-form" class="p-5 sm:p-6" novalidate>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             ${renderFormFields(fields, draft, {}, { prefix: 'letter-draft-form' })}
-            <label class="flex items-center gap-2 mt-6"><input name="choPhepGiaoHangTungPhan" type="checkbox" ${draft.choPhepGiaoHangTungPhan ? 'checked' : ''} /><span class="text-sm">Cho phép giao hàng từng phần</span></label>
-            <label class="flex items-center gap-2 mt-6"><input name="choPhepChuyenTai" type="checkbox" ${draft.choPhepChuyenTai ? 'checked' : ''} /><span class="text-sm">Cho phép chuyển tải</span></label>
+            <label class="flex items-center gap-2 mt-4"><input name="choPhepGiaoHangTungPhan" type="checkbox" ${draft.choPhepGiaoHangTungPhan ? 'checked' : ''} /><span class="text-sm font-medium text-ink">Cho phép giao hàng từng phần</span></label>
+            <label class="flex items-center gap-2 mt-4"><input name="choPhepChuyenTai" type="checkbox" ${draft.choPhepChuyenTai ? 'checked' : ''} /><span class="text-sm font-medium text-ink">Cho phép chuyển tải</span></label>
           </div>
-          <div class="mt-5">
+          <div class="mt-6 pt-5 border-t border-line">
             <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="text-base font-bold text-ink">Ngân hàng tham gia</h2><button type="button" id="add-participating-bank" class="ds-btn ds-btn-secondary ds-btn-sm">Thêm ngân hàng</button></div>
             <div id="participating-bank-list" class="mt-3 space-y-3">${renderBanks()}</div>
           </div>
-          <div class="mt-5 flex flex-wrap justify-end gap-2"><button type="submit" class="ds-btn ds-btn-primary">Kiểm tra nội dung L/C</button><button type="button" class="ds-btn ds-btn-secondary" id="letter-preview">Xem trước</button></div>
+          <div class="mt-6 pt-4 border-t border-line flex flex-wrap justify-end gap-2"><button type="button" class="ds-btn ds-btn-secondary" id="letter-preview">Xem trước</button><button type="submit" class="ds-btn ds-btn-primary">Kiểm tra nội dung L/C</button></div>
         </form>
       </section>
       <section id="letter-preview-panel" class="ds-card p-5 hidden" aria-live="polite"></section>
@@ -592,7 +658,7 @@ async function mountLetterDraft({ renderShell, route }) {
     const values = formValues(form);
     const preview = document.getElementById('letter-preview-panel');
     const fieldsHtml = draftFields.map(([key, label]) => `<div><dt class="text-xs text-ink-muted">${escapeHtml(label)}</dt><dd class="mt-1 text-sm text-ink">${escapeHtml(values[key] || '—')}</dd></div>`).join('');
-    const banksHtml = readBanks().filter((bank) => bank.bankId).map((bank) => `<li>${escapeHtml(MOCK_NGAN_HANG_LIEN_QUAN.find((item) => item.maNganHang === bank.bankId)?.tenNganHang || bank.bankId)} — ${escapeHtml(bank.bankRole)} — ${escapeHtml(bank.executionMethod)}</li>`).join('');
+    const banksHtml = readBanks().filter((bank) => bank.bankId).map((bank) => `<li>${escapeHtml(banksList.find((item) => item.maNganHang === bank.bankId)?.tenNganHang || bank.bankId)} — ${escapeHtml(bank.bankRole)} — ${escapeHtml(bank.executionMethod)}</li>`).join('');
     preview.innerHTML = `<h2 class="text-base font-bold text-ink">Bản xem trước theo trường</h2><dl class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">${fieldsHtml}</dl><h3 class="mt-5 text-sm font-semibold">Ngân hàng tham gia</h3><ul class="mt-2 list-disc pl-5 text-sm">${banksHtml || '<li>Chưa chọn ngân hàng</li>'}</ul>`;
     preview.classList.remove('hidden');
   });
@@ -618,38 +684,56 @@ async function mountIssuance({ session, renderShell, route }) {
   const [readiness, detail] = await Promise.all([getIssuanceReadiness(route.requestId), getApplicationDetail(route.requestId)]);
   const result = readiness.data;
   const letter = detail.data.letterOfCredit;
+  const passedCount = result.checks.filter((check) => check.passed).length;
+  const totalChecks = result.checks.length;
+  const readinessPct = totalChecks ? Math.round((passedCount / totalChecks) * 100) : 0;
+
   renderShell({
     breadcrumbs: [{ label: 'Danh sách phát hành', path: '/trade-ops/issuance' }, { label: route.requestId }],
     pageTitle: 'Kiểm tra cuối và phát hành L/C',
     pageSubtitle: `Hồ sơ ${route.requestId} • ${detail.data.customerName}`,
     pageActionsHtml: `<a href="#/trade-ops/lc/${encodeURIComponent(route.requestId)}/payments" class="ds-btn ds-btn-secondary ds-btn-sm">Ký quỹ & phí</a><a href="#/trade-ops/lc/${encodeURIComponent(route.requestId)}/draft" class="ds-btn ds-btn-secondary ds-btn-sm">Nội dung L/C</a>`,
     contentHtml: `
-      ${result.needsConfirmation ? renderInlineNotice('Đây là mô phỏng Frontend. Không gửi SWIFT hoặc thanh toán thật; quy tắc nghiệp vụ Backend cần xác nhận.', 'warning') : ''}
-      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.7fr)] gap-5">
-        <section class="ds-card p-5">
-          <h2 class="text-base font-bold text-ink">Danh sách điều kiện phát hành</h2>
-          <ul class="mt-4 space-y-3">
-            ${result.checks.map((check) => `<li class="flex items-start gap-3 rounded-lg border ${check.passed ? 'border-status-success-border bg-status-success-bg' : 'border-status-warning-border bg-status-warning-bg'} p-3"><span class="mt-0.5 text-sm font-bold ${check.passed ? 'text-status-success' : 'text-status-warning'}" aria-hidden="true">${check.passed ? '✓' : '!'}</span><div><p class="text-sm font-semibold text-ink">${escapeHtml(check.label)}</p><p class="mt-1 text-xs text-ink-secondary">${check.passed ? 'Đã đáp ứng' : 'Chưa đáp ứng'}</p></div></li>`).join('')}
-          </ul>
-          <p class="mt-4 text-sm font-semibold ${result.ready ? 'text-status-success' : 'text-status-warning'}">${result.ready ? 'Hồ sơ đã sẵn sàng phát hành.' : 'Còn điều kiện cần hoàn tất trước khi phát hành.'}</p>
-          <button type="button" id="issue-letter" class="ds-btn ds-btn-primary mt-4" ${result.ready ? '' : 'disabled'}>${result.ready ? 'Xác nhận phát hành mô phỏng' : 'Chưa thể phát hành'}</button>
+      <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.75fr)] gap-5">
+        <section class="ds-card overflow-hidden">
+          <div class="ds-card-header-band flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-ink">Danh sách điều kiện phát hành</h2>
+              <p class="text-xs text-ink-secondary mt-0.5">Đã hoàn tất ${passedCount} / ${totalChecks} điều kiện bắt buộc</p>
+            </div>
+            <span class="ds-badge ${result.ready ? 'ds-badge-success' : 'ds-badge-warning'}">${readinessPct}% sẵn sàng</span>
+          </div>
+          <div class="p-5">
+            <div class="h-2 w-full rounded-full bg-surface-subtle overflow-hidden mb-5">
+              <div class="progress-fill h-full rounded-full ${result.ready ? 'bg-status-success' : 'bg-status-warning'}" style="width:${readinessPct}%"></div>
+            </div>
+            <ul class="space-y-2.5">
+              ${result.checks.map((check) => `<li class="flex items-start gap-3 rounded-xl border ${check.passed ? 'border-status-success-border bg-status-success-bg/70' : 'border-status-warning-border bg-status-warning-bg/70'} p-3.5"><span class="mt-0.5 shrink-0 ${check.passed ? 'text-status-success' : 'text-status-warning'}" aria-hidden="true">${iconSvg(check.passed ? 'check-circle' : 'alert', 'w-4 h-4')}</span><div><p class="text-sm font-semibold text-ink">${escapeHtml(check.label)}</p><p class="mt-0.5 text-xs text-ink-secondary">${check.passed ? 'Đã đáp ứng' : 'Chưa đáp ứng'}</p></div></li>`).join('')}
+            </ul>
+            <div class="mt-5 pt-4 border-t border-line flex flex-wrap items-center justify-between gap-3">
+              <p class="text-sm font-semibold ${result.ready ? 'text-status-success' : 'text-status-warning'}">${result.ready ? 'Hồ sơ đã sẵn sàng phát hành.' : 'Còn điều kiện cần hoàn tất trước khi phát hành.'}</p>
+              <button type="button" id="issue-letter" class="ds-btn ds-btn-primary" ${result.ready ? '' : 'disabled'}>${result.ready ? 'Xác nhận phát hành L/C' : 'Chưa thể phát hành'}</button>
+            </div>
+          </div>
         </section>
-        <aside class="ds-card p-5">
-          <h2 class="text-base font-bold text-ink">Thông tin L/C</h2>
-          ${letter ? `<dl class="mt-4 space-y-3 text-sm"><div><dt class="text-xs text-ink-muted">Số L/C</dt><dd class="mt-1 font-mono font-semibold">${escapeHtml(letter.soLC)}</dd></div><div><dt class="text-xs text-ink-muted">Ngày phát hành</dt><dd class="mt-1">${escapeHtml(formatDate(letter.ngayPhatHanh))}</dd></div><div><dt class="text-xs text-ink-muted">Số tiền</dt><dd class="mt-1">${escapeHtml(formatCurrency(letter.soTien, letter.loaiTien))}</dd></div></dl>` : '<p class="mt-3 text-sm text-ink-muted">Chưa có thư tín dụng phát hành.</p>'}
+        <aside class="ds-card overflow-hidden h-fit">
+          <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Thông tin Thư tín dụng</h2></div>
+          <div class="p-5">
+            ${letter ? `<div class="rounded-xl border border-primary-border bg-primary-soft/60 p-4 space-y-3 text-sm"><div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold text-primary">L/C ĐÃ PHÁT HÀNH</span>${iconSvg('shield-check', 'w-4 h-4 text-primary')}</div><div><dt class="text-xs text-ink-muted">Số L/C</dt><dd class="mt-0.5 text-base font-mono font-bold text-ink">${escapeHtml(letter.soLC)}</dd></div><div class="grid grid-cols-2 gap-3 pt-2 border-t border-primary-border/60"><div><dt class="text-xs text-ink-muted">Ngày phát hành</dt><dd class="mt-0.5 font-medium text-ink tabular-nums">${escapeHtml(formatDate(letter.ngayPhatHanh))}</dd></div><div><dt class="text-xs text-ink-muted">Giá trị L/C</dt><dd class="mt-0.5 font-mono font-semibold text-ink tabular-nums">${escapeHtml(formatCurrency(letter.soTien, letter.loaiTien))}</dd></div></div></div>` : '<p class="text-sm text-ink-muted">Chưa có thư tín dụng phát hành cho hồ sơ này.</p>'}
+          </div>
         </aside>
       </div>
     `,
   });
   document.getElementById('issue-letter')?.addEventListener('click', () => {
     openConfirmModal({
-      title: 'Phát hành L/C mô phỏng?',
-      description: 'Thao tác chỉ tạo dữ liệu mock trong giao diện. Không gửi SWIFT và không phát sinh thanh toán thật.',
-      confirmLabel: 'Phát hành mô phỏng',
+      title: 'Xác nhận phát hành Thư tín dụng?',
+      description: 'Hồ sơ sẽ chuyển sang trạng thái Đã phát hành L/C và ghi nhận số L/C chính thức trong hệ thống.',
+      confirmLabel: 'Phát hành L/C',
       onConfirm: async () => {
         try {
           const response = await issueLetterOfCredit(route.requestId, { confirm: true }, { employeeId: session.user.entityId });
-          showToast({ type: 'success', title: 'Đã phát hành mô phỏng', message: response.message });
+          showToast({ type: 'success', title: 'Đã phát hành L/C', message: response.message });
           await mountIssuance({ session, renderShell, route });
         } catch (error) {
           showToast({ type: 'error', title: 'Không thể phát hành', message: error.message });
@@ -660,7 +744,7 @@ async function mountIssuance({ session, renderShell, route }) {
 }
 
 export async function mountLcWorkflowPage({ session, renderShell, route }) {
-  if (['intake-list', 'supplement-list', 'proposal-list', 'approval-list'].includes(route.screen)) return mountQueue({ session, renderShell, route });
+  if (['intake-list', 'supplement-list', 'assessment-list', 'proposal-list', 'approval-list', 'issuance-list'].includes(route.screen)) return mountQueue({ session, renderShell, route });
   if (route.screen === 'document-check') return mountDocumentCheck({ session, renderShell, route });
   if (route.screen === 'opening-assessment') return mountAssessment({ session, renderShell, route });
   if (route.screen === 'proposal') return mountProposal({ session, renderShell, route });

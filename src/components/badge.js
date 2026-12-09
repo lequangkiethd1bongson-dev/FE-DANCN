@@ -1,4 +1,4 @@
-import { getStatusBadgeMeta } from '../constants/statuses.js';
+import { getDomainBadgeMeta, getStatusBadgeMeta } from '../constants/statuses.js';
 import { escapeHtml } from '../utils/format.js';
 
 export function renderBadge(label, variant = 'neutral') {
@@ -14,5 +14,10 @@ export function renderBadge(label, variant = 'neutral') {
 
 export function renderStatusBadge(statusId, fallbackName) {
   const meta = getStatusBadgeMeta(statusId, fallbackName);
+  return renderBadge(meta.label, meta.variant);
+}
+
+export function renderDomainBadge(code) {
+  const meta = getDomainBadgeMeta(code);
   return renderBadge(meta.label, meta.variant);
 }

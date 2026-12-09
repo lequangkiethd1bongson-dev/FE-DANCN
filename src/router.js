@@ -48,9 +48,9 @@ function openSwitchActorModal(currentSession) {
 
   dialog.innerHTML = `
     <div class="p-6">
-      <h2 id="switch-actor-title" class="text-base font-bold text-ink">Chuyển nhanh vai trò kiểm thử (5 Actor)</h2>
+      <h2 id="switch-actor-title" class="text-base font-bold text-ink">Chuyển vai trò làm việc</h2>
       <p class="mt-1 text-xs text-ink-secondary">
-        Chọn một trong 5 Actor độc lập để kiểm thử menu, Dashboard và phân quyền hiển thị ở Giai đoạn 1.
+        Chọn một trong các phân hệ nghiệp vụ để chuyển sang không gian làm việc tương ứng.
       </p>
       <div class="mt-4 space-y-2">
         ${ACTOR_LIST.map((actor) => {
@@ -126,7 +126,7 @@ function openSwitchActorModal(currentSession) {
 function handleLogout() {
   openConfirmModal({
     title: 'Xác nhận đăng xuất',
-    description: 'Bạn có muốn kết thúc phiên kiểm thử hiện tại và quay về màn hình đăng nhập?',
+    description: 'Bạn có muốn kết thúc phiên làm việc hiện tại và quay về trang đăng nhập?',
     confirmLabel: 'Đăng xuất',
     variant: 'danger',
     onConfirm: async () => {
@@ -375,13 +375,13 @@ export async function renderCurrentRoute() {
 
   if (routeMatch.actorCode !== session.user.actorCode) {
     renderShell({
-      breadcrumbs: [{ label: currentActor.shortLabel, path: currentActor.defaultRoute }, { label: 'Không đủ quyền (403)' }],
+      breadcrumbs: [{ label: currentActor.shortLabel, path: currentActor.defaultRoute }, { label: 'Không đủ quyền truy cập' }],
       pageTitle: 'Bạn không có quyền truy cập màn hình này',
       pageSubtitle: `Vai trò hiện tại (${currentActor.label}) không được phép truy cập phân hệ của ${ACTORS[routeMatch.actorCode].label}.`,
       contentHtml: `
         <div class="ds-card p-6 max-w-xl border-status-error-border bg-status-error-bg">
           <p class="text-sm text-ink">
-            Hệ thống phân tách độc lập 5 Actor. Việc kiểm tra phân quyền thực tế sẽ được Backend xác thực bằng HTTP 403 Forbidden.
+            Mỗi vai trò nghiệp vụ được phân tách quyền truy cập riêng biệt. Vui lòng quay lại không gian làm việc của bạn.
           </p>
           <a href="#${escapeHtml(currentActor.defaultRoute)}" class="ds-btn ds-btn-primary ds-btn-sm mt-4">Quay về Dashboard của tôi</a>
         </div>

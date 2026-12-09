@@ -11,11 +11,24 @@ export const ACTOR_CODES = {
   ADMIN: 'QUAN_TRI_VIEN',
 };
 
+/**
+ * Tài khoản mẫu dùng để điền nhanh trên màn hình Đăng nhập / Chuyển vai trò kiểm thử.
+ * Xác thực thực tế và kiểm tra mật khẩu được thực hiện hoàn toàn trên Backend (BE-DANCN).
+ */
+export const DEMO_LOGIN_PRESETS = [
+  { actorCode: ACTOR_CODES.CUSTOMER, username: 'khachhang@minhphat.vn' },
+  { actorCode: ACTOR_CODES.TRADE_OPS, username: 'tradeops@bank-is063.vn' },
+  { actorCode: ACTOR_CODES.CREDIT, username: 'tindung@bank-is063.vn' },
+  { actorCode: ACTOR_CODES.MANAGER, username: 'quanly@bank-is063.vn' },
+  { actorCode: ACTOR_CODES.ADMIN, username: 'admin@bank-is063.vn' },
+];
+
 export const ACTORS = {
   [ACTOR_CODES.CUSTOMER]: {
     code: ACTOR_CODES.CUSTOMER,
     label: 'Khách hàng doanh nghiệp',
     shortLabel: 'Doanh nghiệp',
+    roleSummary: 'Doanh nghiệp xuất nhập khẩu',
     dbSource: 'KHACHHANGDN',
     roleId: null,
     defaultRoute: '/customer/dashboard',
@@ -34,6 +47,7 @@ export const ACTORS = {
     code: ACTOR_CODES.TRADE_OPS,
     label: 'Nhân viên Trade Ops',
     shortLabel: 'Trade Ops',
+    roleSummary: 'Thanh toán Quốc tế',
     dbSource: 'NHANVIEN + VAITRO (VT02)',
     roleId: 'VT02',
     defaultRoute: '/trade-ops/dashboard',
@@ -42,7 +56,7 @@ export const ACTORS = {
     menu: [
       { id: 'TO-DASH-01', label: 'Tổng quan Trade Ops', path: '/trade-ops/dashboard', icon: 'dashboard', implemented: true },
       { id: 'TO-LC-LIST', label: 'Tra cứu hồ sơ L/C', path: '/trade-ops/applications', icon: 'folder', implemented: true },
-      { id: 'TO-INTAKE-01', label: 'Danh sách hồ sơ', path: '/trade-ops/intake', icon: 'inbox', implemented: true },
+      { id: 'TO-INTAKE-01', label: 'Hàng đợi tiếp nhận', path: '/trade-ops/intake', icon: 'inbox', implemented: true },
       { id: 'TO-SUPP-01', label: 'Yêu cầu bổ sung', path: '/trade-ops/supplements', icon: 'alert', implemented: true },
       { id: 'TO-ISSUE-01', label: 'Ký quỹ, Phí & Phát hành L/C', path: '/trade-ops/issuance', icon: 'shield-check', implemented: true },
       { id: 'TO-HIST-01', label: 'Tra cứu & Lịch sử', path: '/trade-ops/history', icon: 'history', implemented: true },
@@ -53,6 +67,7 @@ export const ACTORS = {
     code: ACTOR_CODES.CREDIT,
     label: 'Nhân viên Tín dụng',
     shortLabel: 'Tín dụng',
+    roleSummary: 'Thẩm định & Hạn mức',
     dbSource: 'NHANVIEN + VAITRO (VT03)',
     roleId: 'VT03',
     defaultRoute: '/credit/dashboard',
@@ -71,6 +86,7 @@ export const ACTORS = {
     code: ACTOR_CODES.MANAGER,
     label: 'Cấp quản lý',
     shortLabel: 'Quản lý',
+    roleSummary: 'Ban Phê duyệt & Điều hành',
     dbSource: 'NHANVIEN + VAITRO (VT04)',
     roleId: 'VT04',
     defaultRoute: '/manager/dashboard',
@@ -89,6 +105,7 @@ export const ACTORS = {
     code: ACTOR_CODES.ADMIN,
     label: 'Quản trị viên',
     shortLabel: 'Quản trị',
+    roleSummary: 'Quản trị Hệ thống',
     dbSource: 'NHANVIEN + VAITRO (VT05)',
     roleId: 'VT05',
     defaultRoute: '/admin/dashboard',

@@ -1,5 +1,7 @@
+import { getActionLabel } from '../constants/statuses.js';
 import { renderDataTableCard } from './data-table.js';
 import { escapeHtml, formatDateTime } from '../utils/format.js';
+import { iconSvg } from '../utils/icons.js';
 
 export function renderPageTable({
   idPrefix,
@@ -117,28 +119,33 @@ export function escapeColumn(key, label, render = null, align = 'left', cardSpan
 }
 
 export function renderInlineNotice(message, type = 'info') {
-  const className = type === 'warning'
-    ? 'border-status-warning-border bg-status-warning-bg text-status-warning'
+  const meta = type === 'warning'
+    ? { cls: 'border-status-warning-border bg-status-warning-bg text-status-warning', icon: 'alert' }
     : type === 'error'
-      ? 'border-status-error-border bg-status-error-bg text-status-error'
-      : 'border-status-info-border bg-status-info-bg text-status-info';
-  return `<div class="rounded-lg border px-4 py-3 text-sm ${className}" role="status">${escapeHtml(message)}</div>`;
+      ? { cls: 'border-status-error-border bg-status-error-bg text-status-error', icon: 'xCircle' }
+      : { cls: 'border-status-info-border bg-status-info-bg text-status-info', icon: 'info' };
+  return `
+    <div class="rounded-xl border px-4 py-3 text-sm flex items-start gap-2.5 ${meta.cls}" role="status">
+      <span class="mt-0.5 shrink-0">${iconSvg(meta.icon, 'w-4 h-4')}</span>
+      <span class="leading-relaxed">${escapeHtml(message)}</span>
+    </div>`;
 }
 
 export function renderTimeline(items = []) {
   if (!items.length) return '<p class="text-sm text-ink-muted">Chưa có lịch sử xử lý.</p>';
   return `
     <ol class="timeline-list space-y-4">
-      ${items.map((item) => `
+      ${items.map((item, idx) => `
         <li class="relative pl-6">
-          <span class="absolute left-0 top-1.5 w-2.5 h-2.5 rounded-full bg-primary" aria-hidden="true"></span>
-          <div class="border-l border-line pl-4 pb-2">
+          <span class="absolute left-0 top-1.5 w-3 h-3 rounded-full ${idx === 0 ? 'bg-primary ring-4 ring-primary-soft' : 'bg-line-strong'}" aria-hidden="true"></span>
+          <div class="border-l border-line pl-4 pb-3">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <p class="text-sm font-semibold text-ink">${escapeHtml(item.hanhDong || item.action || 'Cập nhật')}</p>
+              <p class="text-sm font-semibold text-ink">${escapeHtml(getActionLabel(item.hanhDong || item.action))}</p>
               <time class="text-xs text-ink-muted tabular-nums">${escapeHtml(formatDateTime(item.thoiGian || item.timestamp))}</time>
             </div>
-            <p class="mt-1 text-xs text-ink-secondary">${escapeHtml(item.noiDung || item.content || '')}</p>
-            <p class="mt-1 text-xs text-ink-muted">${escapeHtml(item.actorName || 'Hệ thống')}</p>
+            ${item.newStatusName ? `<p class="mt-1 text-[11px] font-medium text-primary">${item.oldStatusName ? `${escapeHtml(item.oldStatusName)} → ` : ''}${escapeHtml(item.newStatusName)}</p>` : ''}
+            <p class="mt-1 text-xs text-ink-secondary leading-relaxed">${escapeHtml(item.noiDung || item.content || '')}</p>
+            <p class="mt-1.5 text-[11px] font-medium text-ink-muted">${escapeHtml(item.actorDisplay || item.actorName || 'Hệ thống')}</p>
           </div>
         </li>`).join('')}
     </ol>`;

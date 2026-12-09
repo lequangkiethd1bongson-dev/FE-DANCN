@@ -180,7 +180,7 @@ export function renderDataTableCard({
 
   return `
     <section class="ds-card overflow-hidden">
-      <div class="p-5 border-b border-line flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="ds-card-header-band flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div class="min-w-0">
           <h2 class="text-base font-bold text-ink">${escapeHtml(title)}</h2>
           ${subtitle ? `<p class="text-xs text-ink-secondary mt-0.5">${escapeHtml(subtitle)}</p>` : ''}
