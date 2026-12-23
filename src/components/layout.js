@@ -1,4 +1,4 @@
-import { ACTORS } from '../constants/actors.js';
+import { ACTORS, IS_DEMO_MODE } from '../constants/actors.js';
 import { escapeHtml } from '../utils/format.js';
 import { iconSvg } from '../utils/icons.js';
 
@@ -130,7 +130,7 @@ export function renderAppLayout({
         </nav>
 
         <!-- Sidebar Footer -->
-        <div class="p-3 border-t border-white/10 space-y-2">
+        ${IS_DEMO_MODE ? `<div class="p-3 border-t border-white/10 space-y-2">
           <button
             type="button"
             id="btn-switch-actor"
@@ -141,7 +141,7 @@ export function renderAppLayout({
             ${iconSvg('swap', 'w-4 h-4 text-teal-200')}
             <span class="sidebar-action-label">Chuyển vai trò</span>
           </button>
-        </div>
+        </div>` : ''}
       </aside>
 
       <!-- Main Column -->

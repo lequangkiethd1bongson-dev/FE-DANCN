@@ -5,6 +5,7 @@
 
 import { DEMO_LOGIN_PRESETS } from '../constants/actors.js';
 import { apiFetch, getStoredSession, persistSession } from './api-client.js';
+import { clearMasterOptionsCache } from './master-data.service.js';
 
 export const MOCK_ACCOUNTS = DEMO_LOGIN_PRESETS;
 export { getStoredSession };
@@ -51,6 +52,7 @@ export async function logout(options = {}) {
     }
   } finally {
     persistSession(null);
+    clearMasterOptionsCache();
   }
   return { success: true, message: 'Đã đăng xuất khỏi hệ thống.', data: { loggedOut: true }, meta: null };
 }

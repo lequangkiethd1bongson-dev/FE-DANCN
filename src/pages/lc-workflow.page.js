@@ -11,6 +11,7 @@ import {
   createFee,
   createSupplementRequest,
   decideApproval,
+  downloadLetterOfCreditPdf,
   getApplicationDetail,
   getApplicationHistory,
   getIssuanceReadiness,
@@ -44,6 +45,7 @@ async function mountQueue({ session, renderShell, route }) {
   const title = isApproval ? 'Danh sách chờ phê duyệt' : isProposal ? 'Hồ sơ cần trình đề xuất' : isSupplement ? 'Hồ sơ yêu cầu bổ sung' : isAssessment ? 'Hồ sơ cần thẩm định điều kiện' : isIssuance ? 'Hồ sơ chờ ký quỹ, phí và phát hành' : 'Hàng đợi tiếp nhận hồ sơ';
   const actorRoute = isApproval ? '/manager/approvals' : isProposal ? '/credit/proposals' : isSupplement ? '/trade-ops/supplements' : isAssessment ? '/credit/appraisal' : isIssuance ? '/trade-ops/issuance' : '/trade-ops/intake';
 
+  let cachedMasterOptions = null;
   const render = async () => {
     renderShell({ breadcrumbs: [{ label: 'Tổng quan', path: actorRoute }, { label: title }], pageTitle: title, pageSubtitle: 'Hồ sơ được lọc theo bước xử lý phù hợp với vai trò.', contentHtml: '<div class="ds-card p-5" role="status">Đang tải hồ sơ…</div>' });
     try {
@@ -55,8 +57,9 @@ async function mountQueue({ session, renderShell, route }) {
           size: state.size,
           customerId: session.user.actorCode === ACTOR_CODES.CUSTOMER ? session.user.entityId : null,
         }),
-        getMasterOptions(),
+        cachedMasterOptions ? Promise.resolve(cachedMasterOptions) : getMasterOptions(),
       ]);
+      cachedMasterOptions = masterOptions;
       state.page = response.meta.page;
       const columns = [
         escapeColumn('requestId', 'Mã hồ sơ', (row) => `<a class="font-mono text-xs font-semibold text-primary" href="#${isApproval ? `/manager/approvals/${encodeURIComponent(row.requestId)}` : isProposal ? `/credit/lc/${encodeURIComponent(row.requestId)}/proposal` : isAssessment ? `/credit/lc/${encodeURIComponent(row.requestId)}/assessment` : `/trade-ops/lc/${encodeURIComponent(row.requestId)}/check`}" translate="no">${escapeHtml(row.requestId)}</a>`),
@@ -255,6 +258,11 @@ async function mountAssessment({ session, renderShell, route }) {
   const response = await getOpeningConditions(route.requestId);
   const { application, creditLimit, conditionCheck, collateralAssessment, collateralRequired } = response.data;
   const isCredit = session.user.actorCode === ACTOR_CODES.CREDIT;
+  const isTT05 = application.statusId === 'TT05';
+  const isNonCompliant =
+    conditionCheck?.conclusion === 'KHONG_DAP_UNG' ||
+    (collateralRequired && collateralAssessment?.conclusion === 'KHONG_DAP_UNG');
+  const canProceedToProposal = Boolean(conditionCheck?.conclusion) && (!collateralRequired || Boolean(collateralAssessment?.conclusion));
   renderShell({
     breadcrumbs: [{ label: 'Hồ sơ cần thẩm định', path: isCredit ? '/credit/appraisal' : '/trade-ops/intake' }, { label: route.requestId }],
     pageTitle: 'Thẩm định điều kiện mở L/C',
@@ -277,17 +285,18 @@ async function mountAssessment({ session, renderShell, route }) {
               ${renderInlineNotice(collateralRequired ? 'Tỷ lệ ký quỹ dưới 100%: bắt buộc ghi nhận thẩm định tài sản bảo đảm trước khi trình duyệt.' : 'Tỷ lệ ký quỹ 100%: không yêu cầu thẩm định tài sản bảo đảm.', collateralRequired ? 'warning' : 'info')}
             </div>
           </section>
+          ${!isTT05 ? renderInlineNotice(`Hồ sơ đang ở trạng thái ${application.statusName}: chỉ được phép thẩm định khi hồ sơ ở bước Đang thẩm định tín dụng (TT05).`, 'warning') : ''}
           ${isCredit && collateralRequired ? `
             <section class="ds-card overflow-hidden">
               <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Thẩm định tài sản bảo đảm</h2></div>
               <div class="p-5">
-                ${collateralAssessment ? renderInlineNotice(`Đã ghi nhận: ${collateralAssessment.conclusion === 'DAP_UNG' ? 'Đáp ứng' : 'Không đáp ứng'}. ${collateralAssessment.assessmentNote}`, 'success') : ''}
-                <form id="collateral-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
+                ${collateralAssessment ? renderInlineNotice(`Đã ghi nhận: ${collateralAssessment.conclusion === 'DAP_UNG' ? 'Đáp ứng' : 'Không đáp ứng'}. ${collateralAssessment.assessmentNote}`, collateralAssessment.conclusion === 'DAP_UNG' ? 'success' : 'warning') : ''}
+                ${isTT05 ? `<form id="collateral-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
                   <label><span class="ds-label">Kết luận *</span><select class="ds-select" name="conclusion" required><option value="">Chọn kết luận</option><option value="DAP_UNG">Đáp ứng</option><option value="KHONG_DAP_UNG">Không đáp ứng</option></select></label>
                   <label><span class="ds-label">Thời điểm thẩm định</span><input class="ds-input" name="assessedAt" type="datetime-local" /></label>
                   <label class="sm:col-span-2"><span class="ds-label">Ý kiến thẩm định *</span><textarea class="ds-textarea" name="assessmentNote" required minlength="5"></textarea></label>
                   <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-primary" type="submit">Ghi nhận thẩm định</button></div>
-                </form>
+                </form>` : ''}
               </div>
             </section>` : ''}
           ${!isCredit ? `
@@ -295,7 +304,7 @@ async function mountAssessment({ session, renderShell, route }) {
               <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Kiểm tra điều kiện</h2></div>
               <div class="p-5">
                 ${conditionCheck ? renderInlineNotice(`Đã ghi nhận kết luận: ${conditionCheck.conclusion === 'DAP_UNG' ? 'Đáp ứng' : 'Không đáp ứng'}.`, conditionCheck.conclusion === 'DAP_UNG' ? 'success' : 'error') : ''}
-                <form id="condition-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
+                ${isTT05 ? `<form id="condition-form" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
                   ${renderFormFields([
                     { name: 'creditLimitCheck', label: 'Đánh giá hạn mức', type: 'textarea', required: true },
                     { name: 'depositRatioCheck', label: 'Đánh giá tỷ lệ ký quỹ', type: 'textarea', required: true },
@@ -304,11 +313,12 @@ async function mountAssessment({ session, renderShell, route }) {
                     { name: 'note', label: 'Ghi chú', type: 'textarea', className: 'sm:col-span-2' },
                   ], conditionCheck || {}, {}, { prefix: 'condition-form' })}
                   <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-primary" type="submit">Lưu kết quả thẩm định</button></div>
-                </form>
+                </form>` : ''}
               </div>
             </section>` : ''}
-          ${collateralRequired && !isCredit && (!collateralAssessment || collateralAssessment.conclusion !== 'DAP_UNG') ? renderInlineNotice('Chưa có kết luận tài sản bảo đảm đáp ứng từ Tín dụng; chưa thể trình duyệt.', 'warning') : ''}
-          ${conditionCheck?.conclusion === 'DAP_UNG' && (!collateralRequired || collateralAssessment?.conclusion === 'DAP_UNG') ? `<a href="#/credit/lc/${encodeURIComponent(route.requestId)}/proposal" class="ds-btn ds-btn-primary">${iconSvg('document', 'w-4 h-4')}Chuyển sang lập đề xuất</a>` : ''}
+          ${collateralRequired && !isCredit && !collateralAssessment ? renderInlineNotice('Chưa có kết luận tài sản bảo đảm từ Tín dụng; chưa thể trình duyệt.', 'warning') : ''}
+          ${isNonCompliant ? renderInlineNotice('Kết luận thẩm định không đáp ứng: khi trình Cấp quản lý chỉ được phép từ chối hồ sơ (TT09).', 'warning') : ''}
+          ${canProceedToProposal && isTT05 ? `<a href="#/credit/lc/${encodeURIComponent(route.requestId)}/proposal" class="ds-btn ds-btn-primary">${iconSvg('document', 'w-4 h-4')}Chuyển sang lập đề xuất</a>` : ''}
         </div>
         <aside class="ds-card overflow-hidden h-fit">
           <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Tóm tắt hồ sơ</h2></div>
@@ -326,25 +336,34 @@ async function mountAssessment({ session, renderShell, route }) {
   document.getElementById('collateral-form')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
     const data = formValues(form);
     if (data.assessedAt) data.assessedAt = new Date(data.assessedAt).toISOString();
+    if (submitBtn) submitBtn.disabled = true;
     try {
       const result = await saveCollateralAssessment(route.requestId, data, { employeeId: session.user.entityId });
       showToast({ type: 'success', title: 'Đã ghi nhận thẩm định', message: result.message });
       await mountAssessment({ session, renderShell, route });
     } catch (error) {
+      if (submitBtn) submitBtn.disabled = false;
       showFieldErrors(form, error.payload?.error?.details || []);
       showToast({ type: 'error', title: 'Không thể ghi nhận', message: error.message });
     }
   });
   document.getElementById('condition-form')?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
     try {
-      const result = await saveConditionCheck(route.requestId, formValues(event.currentTarget), { employeeId: session.user.entityId });
+      const result = await saveConditionCheck(route.requestId, formValues(form), { employeeId: session.user.entityId });
       showToast({ type: 'success', title: 'Đã lưu thẩm định điều kiện', message: result.message });
       await mountAssessment({ session, renderShell, route });
     } catch (error) {
-      showFieldErrors(event.currentTarget, error.payload?.error?.details || []);
+      if (submitBtn) submitBtn.disabled = false;
+      showFieldErrors(form, error.payload?.error?.details || []);
       showToast({ type: 'error', title: 'Không thể lưu kết quả', message: error.message });
     }
   });
@@ -353,6 +372,9 @@ async function mountAssessment({ session, renderShell, route }) {
 async function mountProposal({ session, renderShell, route }) {
   const [detail, history] = await Promise.all([getApplicationDetail(route.requestId), getApplicationHistory(route.requestId)]);
   const application = detail.data;
+  const isNonCompliant =
+    application.conditionCheck?.conclusion === 'KHONG_DAP_UNG' ||
+    (Number(application.requestedDepositRate) < 100 && application.collateralAssessment?.conclusion === 'KHONG_DAP_UNG');
   renderShell({
     breadcrumbs: [{ label: 'Hồ sơ cần trình', path: '/credit/proposals' }, { label: route.requestId }],
     pageTitle: 'Lập đề xuất mở L/C',
@@ -368,6 +390,7 @@ async function mountProposal({ session, renderShell, route }) {
             ${renderStatusBadge(application.statusId, application.statusName)}
           </div>
           <div class="p-5">
+            ${isNonCompliant ? `<div class="mb-4">${renderInlineNotice('Hồ sơ có kết luận thẩm định không đáp ứng: khi trình lên Cấp quản lý chỉ được phép từ chối (TT09).', 'warning')}</div>` : ''}
             <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Bên thụ hưởng</dt><dd class="mt-1 font-semibold text-ink">${escapeHtml(application.beneficiaryName)}</dd></div>
               <div class="rounded-lg bg-surface-subtle/50 px-3.5 py-2.5"><dt class="text-[11px] font-medium text-ink-muted">Loại L/C</dt><dd class="mt-1 font-semibold text-ink">${escapeHtml(application.lcTypeName)}</dd></div>
@@ -390,11 +413,15 @@ async function mountProposal({ session, renderShell, route }) {
   document.getElementById('proposal-form')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
     try {
       const result = await submitProposal(route.requestId, formValues(form), { employeeId: session.user.entityId });
       showToast({ type: 'success', title: 'Đã trình phê duyệt', message: result.message });
       window.location.hash = `#/manager/approvals/${encodeURIComponent(route.requestId)}`;
     } catch (error) {
+      if (submitBtn) submitBtn.disabled = false;
       showFieldErrors(form, error.payload?.error?.details || []);
       showToast({ type: 'error', title: 'Chưa thể trình duyệt', message: error.message });
     }
@@ -405,6 +432,9 @@ async function mountApproval({ session, renderShell, route }) {
   const [detail, history] = await Promise.all([getApplicationDetail(route.requestId), getApplicationHistory(route.requestId)]);
   const application = detail.data;
   const latest = application.latestApproval;
+  const isNonCompliant =
+    application.conditionCheck?.conclusion === 'KHONG_DAP_UNG' ||
+    (Number(application.requestedDepositRate) < 100 && application.collateralAssessment?.conclusion === 'KHONG_DAP_UNG');
   renderShell({
     breadcrumbs: [{ label: 'Danh sách chờ phê duyệt', path: '/manager/approvals' }, { label: route.requestId }],
     pageTitle: `Phê duyệt hồ sơ ${route.requestId}`,
@@ -441,9 +471,10 @@ async function mountApproval({ session, renderShell, route }) {
               <p class="text-xs text-ink-secondary mt-0.5">Chọn quyết định và ghi nhận ý kiến chỉ đạo</p>
             </div>
             <form id="approval-form" class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4" novalidate>
-              <label><span class="ds-label">Quyết định *</span><select class="ds-select" name="decision" required><option value="">Chọn quyết định</option><option value="approve">Phê duyệt</option><option value="reject">Từ chối</option></select></label>
+              ${isNonCompliant ? `<div class="sm:col-span-2">${renderInlineNotice('Kết luận thẩm định không đáp ứng: hồ sơ này chỉ được phép Từ chối (TT09), không thể Phê duyệt.', 'warning')}</div>` : ''}
+              <label><span class="ds-label">Quyết định *</span><select class="ds-select" name="decision" required><option value="">Chọn quyết định</option>${isNonCompliant ? '' : '<option value="approve">Phê duyệt</option>'}<option value="return">Trả về tín dụng (TT05)</option><option value="reject">Từ chối</option></select></label>
               <label class="sm:col-span-2"><span class="ds-label">Ý kiến *</span><textarea class="ds-textarea" name="opinion" required minlength="5"></textarea></label>
-              <label class="sm:col-span-2"><span class="ds-label">Lý do từ chối (bắt buộc nếu từ chối)</span><textarea class="ds-textarea" name="rejectionReason"></textarea></label>
+              <label class="sm:col-span-2"><span class="ds-label">Lý do từ chối / trả về (bắt buộc nếu từ chối hoặc trả về)</span><textarea class="ds-textarea" name="rejectionReason"></textarea></label>
               <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-primary" type="submit">Ghi nhận quyết định</button></div>
             </form>
           </section>
@@ -467,6 +498,14 @@ async function mountApproval({ session, renderShell, route }) {
         variant: 'danger',
         onConfirm: () => saveDecision(form, values),
       });
+    } else if (values.decision === 'return') {
+      openConfirmModal({
+        title: 'Xác nhận trả hồ sơ về Tín dụng?',
+        description: 'Hồ sơ sẽ chuyển từ TT06 về TT05 để bộ phận Tín dụng thẩm định lại.',
+        confirmLabel: 'Trả về tín dụng',
+        variant: 'accent',
+        onConfirm: () => saveDecision(form, { ...values, returnReason: values.rejectionReason }),
+      });
     } else {
       openConfirmModal({
         title: 'Xác nhận phê duyệt hồ sơ',
@@ -479,7 +518,13 @@ async function mountApproval({ session, renderShell, route }) {
   async function saveDecision(form, values) {
     try {
       const result = await decideApproval(route.requestId, values, { employeeId: session.user.entityId });
-      showToast({ type: 'success', title: values.decision === 'approve' ? 'Đã phê duyệt' : 'Đã từ chối', message: result.message });
+      const titleMsg =
+        values.decision === 'approve'
+          ? 'Đã phê duyệt'
+          : values.decision === 'return'
+            ? 'Đã trả về tín dụng'
+            : 'Đã từ chối';
+      showToast({ type: 'success', title: titleMsg, message: result.message });
       await mountApproval({ session, renderShell, route });
     } catch (error) {
       showFieldErrors(form, error.payload?.error?.details || []);
@@ -493,11 +538,13 @@ async function mountPayments({ session, renderShell, route }) {
   const application = detail.data;
   const deposits = records.data.deposits;
   const fees = records.data.fees;
+  const canManagePayments = application.statusId === 'TT07';
   renderShell({
     breadcrumbs: [{ label: 'Phát hành L/C', path: '/trade-ops/issuance' }, { label: route.requestId }],
     pageTitle: 'Ký quỹ và phí mở L/C',
     pageSubtitle: `${route.requestId} • ${application.customerName}`,
     contentHtml: `
+      ${!canManagePayments ? renderInlineNotice(`Hồ sơ đang ở trạng thái ${application.statusName}: chỉ được ghi nhận hoặc cập nhật ký quỹ và phí khi hồ sơ ở trạng thái Đã phê duyệt – Chờ ký quỹ & phí (TT07).`, 'warning') : ''}
       <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <section class="ds-card overflow-hidden">
           <div class="ds-card-header-band">
@@ -511,7 +558,7 @@ async function mountPayments({ session, renderShell, route }) {
             <label><span class="ds-label">Ngày nộp (để trống nếu chờ thu)</span><input class="ds-input" name="paidAt" type="date" /></label>
             <label class="sm:col-span-2"><span class="ds-label">Phương thức nộp *</span><input class="ds-input" name="paymentMethod" required /></label>
             <label class="sm:col-span-2"><span class="ds-label">Ghi chú</span><textarea class="ds-textarea" name="note"></textarea></label>
-            <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-primary" type="submit">Ghi nhận ký quỹ</button></div>
+            <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-primary" type="submit" ${canManagePayments ? '' : 'disabled'}>Ghi nhận ký quỹ</button></div>
           </form>
         </section>
         <section class="ds-card overflow-hidden">
@@ -525,19 +572,19 @@ async function mountPayments({ session, renderShell, route }) {
             <label><span class="ds-label">Loại tiền *</span><select name="currency" class="ds-select" required><option value="${escapeHtml(application.currency)}">${escapeHtml(application.currency)}</option></select></label>
             <label><span class="ds-label">Ngày thu (để trống nếu chưa thu)</span><input class="ds-input" name="collectedAt" type="date" /></label>
             <label class="sm:col-span-2"><span class="ds-label">Ghi chú</span><textarea class="ds-textarea" name="note"></textarea></label>
-            <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-secondary" type="submit">Ghi nhận phí</button></div>
+            <div class="sm:col-span-2 flex justify-end"><button class="ds-btn ds-btn-secondary" type="submit" ${canManagePayments ? '' : 'disabled'}>Ghi nhận phí</button></div>
           </form>
         </section>
         <section class="ds-card overflow-hidden">
           <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Các khoản ký quỹ</h2></div>
           <div class="p-0">
-            ${deposits.length ? `<div class="overflow-x-auto"><table class="ds-table"><thead><tr><th>Mã</th><th>Số tiền</th><th>Ngày nộp</th><th>Trạng thái</th><th>Phương thức</th><th>Thao tác</th></tr></thead><tbody>${deposits.map((item) => `<tr><td class="font-mono text-xs">${escapeHtml(item.maKyQuy)}</td><td class="font-mono text-xs tabular-nums">${escapeHtml(formatCurrency(item.soTienKyQuy, item.loaiTien))}</td><td>${escapeHtml(formatDate(item.ngayNop))}</td><td>${renderDomainBadge(item.trangThai)}</td><td>${escapeHtml(item.phuongThucNop)}</td><td>${item.trangThai !== 'DA_THU' ? `<button type="button" class="ds-btn ds-btn-secondary ds-btn-sm" data-collect-deposit="${escapeHtml(item.maKyQuy)}">Ghi nhận đã thu</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="p-5 text-sm text-ink-muted">Chưa ghi nhận khoản ký quỹ.</p>'}
+            ${deposits.length ? `<div class="overflow-x-auto"><table class="ds-table"><thead><tr><th>Mã</th><th>Số tiền</th><th>Ngày nộp</th><th>Trạng thái</th><th>Phương thức</th><th>Thao tác</th></tr></thead><tbody>${deposits.map((item) => `<tr><td class="font-mono text-xs">${escapeHtml(item.maKyQuy)}</td><td class="font-mono text-xs tabular-nums">${escapeHtml(formatCurrency(item.soTienKyQuy, item.loaiTien))}</td><td>${escapeHtml(formatDate(item.ngayNop))}</td><td>${renderDomainBadge(item.trangThai)}</td><td>${escapeHtml(item.phuongThucNop)}</td><td>${canManagePayments && item.trangThai !== 'DA_THU' ? `<button type="button" class="ds-btn ds-btn-secondary ds-btn-sm" data-collect-deposit="${escapeHtml(item.maKyQuy)}">Ghi nhận đã thu</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="p-5 text-sm text-ink-muted">Chưa ghi nhận khoản ký quỹ.</p>'}
           </div>
         </section>
         <section class="ds-card overflow-hidden">
           <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Các khoản phí</h2></div>
           <div class="p-0">
-            ${fees.length ? `<div class="overflow-x-auto"><table class="ds-table"><thead><tr><th>Mã</th><th>Loại phí</th><th>Số tiền</th><th>Ngày thu</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${fees.map((item) => `<tr><td class="font-mono text-xs">${escapeHtml(item.maPhi)}</td><td>${escapeHtml(item.loaiPhi)}</td><td class="font-mono text-xs tabular-nums">${escapeHtml(formatCurrency(item.soTien, item.loaiTien))}</td><td>${escapeHtml(formatDate(item.ngayThu))}</td><td>${renderDomainBadge(item.trangThaiThu)}</td><td>${item.trangThaiThu !== 'DA_THU' ? `<button type="button" class="ds-btn ds-btn-secondary ds-btn-sm" data-collect-fee="${escapeHtml(item.maPhi)}">Ghi nhận đã thu</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="p-5 text-sm text-ink-muted">Chưa ghi nhận khoản phí.</p>'}
+            ${fees.length ? `<div class="overflow-x-auto"><table class="ds-table"><thead><tr><th>Mã</th><th>Loại phí</th><th>Số tiền</th><th>Ngày thu</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${fees.map((item) => `<tr><td class="font-mono text-xs">${escapeHtml(item.maPhi)}</td><td>${escapeHtml(item.loaiPhi)}</td><td class="font-mono text-xs tabular-nums">${escapeHtml(formatCurrency(item.soTien, item.loaiTien))}</td><td>${escapeHtml(formatDate(item.ngayThu))}</td><td>${renderDomainBadge(item.trangThaiThu)}</td><td>${canManagePayments && item.trangThaiThu !== 'DA_THU' ? `<button type="button" class="ds-btn ds-btn-secondary ds-btn-sm" data-collect-fee="${escapeHtml(item.maPhi)}">Ghi nhận đã thu</button>` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="p-5 text-sm text-ink-muted">Chưa ghi nhận khoản phí.</p>'}
           </div>
         </section>
       </div>
@@ -570,11 +617,15 @@ async function mountPayments({ session, renderShell, route }) {
   async function submitPayment(event, service, successTitle) {
     event.preventDefault();
     const form = event.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
     try {
       const result = await service(route.requestId, formValues(form));
       showToast({ type: 'success', title: successTitle, message: result.message });
       await mountPayments({ session, renderShell, route });
     } catch (error) {
+      if (submitBtn) submitBtn.disabled = false;
       showFieldErrors(form, error.payload?.error?.details || []);
       showToast({ type: 'error', title: 'Không thể ghi nhận giao dịch', message: error.message });
     }
@@ -664,6 +715,9 @@ async function mountLetterDraft({ renderShell, route }) {
   });
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
     const values = formValues(form);
     const payload = {
       ...values,
@@ -674,6 +728,7 @@ async function mountLetterDraft({ renderShell, route }) {
       showToast({ type: 'success', title: 'Nội dung L/C hợp lệ', message: result.message });
       window.location.hash = `#/trade-ops/lc/${encodeURIComponent(route.requestId)}/issue`;
     } catch (error) {
+      if (submitBtn) submitBtn.disabled = false;
       showFieldErrors(form, error.payload?.error?.details || []);
       showToast({ type: 'error', title: 'Cần hoàn thiện nội dung L/C', message: error.message });
     }
@@ -719,12 +774,30 @@ async function mountIssuance({ session, renderShell, route }) {
         <aside class="ds-card overflow-hidden h-fit">
           <div class="ds-card-header-band"><h2 class="text-base font-bold text-ink">Thông tin Thư tín dụng</h2></div>
           <div class="p-5">
-            ${letter ? `<div class="rounded-xl border border-primary-border bg-primary-soft/60 p-4 space-y-3 text-sm"><div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold text-primary">L/C ĐÃ PHÁT HÀNH</span>${iconSvg('shield-check', 'w-4 h-4 text-primary')}</div><div><dt class="text-xs text-ink-muted">Số L/C</dt><dd class="mt-0.5 text-base font-mono font-bold text-ink">${escapeHtml(letter.soLC)}</dd></div><div class="grid grid-cols-2 gap-3 pt-2 border-t border-primary-border/60"><div><dt class="text-xs text-ink-muted">Ngày phát hành</dt><dd class="mt-0.5 font-medium text-ink tabular-nums">${escapeHtml(formatDate(letter.ngayPhatHanh))}</dd></div><div><dt class="text-xs text-ink-muted">Giá trị L/C</dt><dd class="mt-0.5 font-mono font-semibold text-ink tabular-nums">${escapeHtml(formatCurrency(letter.soTien, letter.loaiTien))}</dd></div></div></div>` : '<p class="text-sm text-ink-muted">Chưa có thư tín dụng phát hành cho hồ sơ này.</p>'}
+            ${letter ? `<div class="rounded-xl border border-primary-border bg-primary-soft/60 p-4 space-y-3 text-sm"><div class="flex items-center justify-between gap-2"><span class="text-xs font-semibold text-primary">L/C ĐÃ PHÁT HÀNH</span>${iconSvg('shield-check', 'w-4 h-4 text-primary')}</div><div><dt class="text-xs text-ink-muted">Số L/C</dt><dd class="mt-0.5 text-base font-mono font-bold text-ink">${escapeHtml(letter.soLC)}</dd></div><div class="grid grid-cols-2 gap-3 pt-2 border-t border-primary-border/60"><div><dt class="text-xs text-ink-muted">Ngày phát hành</dt><dd class="mt-0.5 font-medium text-ink tabular-nums">${escapeHtml(formatDate(letter.ngayPhatHanh))}</dd></div><div><dt class="text-xs text-ink-muted">Giá trị L/C</dt><dd class="mt-0.5 font-mono font-semibold text-ink tabular-nums">${escapeHtml(formatCurrency(letter.soTien, letter.loaiTien))}</dd></div></div><button type="button" id="issuance-export-pdf" class="ds-btn ds-btn-primary ds-btn-sm w-full">${iconSvg('document', 'w-4 h-4')}Xuất L/C (PDF)</button></div>` : '<p class="text-sm text-ink-muted">Chưa có thư tín dụng phát hành cho hồ sơ này.</p>'}
           </div>
         </aside>
       </div>
     `,
   });
+  document.getElementById('issuance-export-pdf')?.addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    btn.disabled = true;
+    try {
+      const blob = await downloadLetterOfCreditPdf(route.requestId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${letter?.soLC || route.requestId}.pdf`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      showToast({ type: 'error', title: 'Không thể xuất PDF', message: error.message });
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   document.getElementById('issue-letter')?.addEventListener('click', () => {
     openConfirmModal({
       title: 'Xác nhận phát hành Thư tín dụng?',

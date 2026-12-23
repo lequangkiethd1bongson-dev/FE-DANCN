@@ -1,4 +1,4 @@
-import { ACTOR_CODES, ACTOR_LIST, ACTORS } from './constants/actors.js';
+import { ACTOR_CODES, ACTOR_LIST, ACTORS, IS_DEMO_MODE } from './constants/actors.js';
 import { bindLayoutEvents, renderAppLayout } from './components/layout.js';
 import { closeDialogWithTransition, openConfirmModal } from './components/modal.js';
 import { showToast } from './components/toast.js';
@@ -13,6 +13,7 @@ import { getStoredSession, login, logout, MOCK_ACCOUNTS } from './services/auth.
 import { escapeHtml } from './utils/format.js';
 
 let lastRenderedRoutePath = null;
+let activeRenderToken = 0;
 const routeScrollPositions = new Map();
 
 export function navigate(path) {
@@ -39,6 +40,7 @@ function restoreRoutePosition(path) {
 }
 
 function openSwitchActorModal(currentSession) {
+  if (!IS_DEMO_MODE) return;
   const modalRoot = document.getElementById('modal-root');
   if (!modalRoot) return;
 
@@ -210,6 +212,7 @@ function resolveApplicationRoute(path) {
 }
 
 export async function renderCurrentRoute() {
+  const renderToken = ++activeRenderToken;
   const path = getHashPath();
   const session = getStoredSession();
 
@@ -245,7 +248,13 @@ export async function renderCurrentRoute() {
   if (!app) return;
 
   const renderShell = ({ breadcrumbs, pageTitle, pageSubtitle, pageActionsHtml, contentHtml }) => {
-    if (getHashPath() !== path || getStoredSession()?.user.actorCode !== session.user.actorCode) return;
+    if (
+      renderToken !== activeRenderToken ||
+      getHashPath() !== path ||
+      getStoredSession()?.user.actorCode !== session.user.actorCode
+    ) {
+      return;
+    }
 
     const markup = renderAppLayout({
       session,
@@ -266,7 +275,7 @@ export async function renderCurrentRoute() {
       currentShell?.dataset.actorCode === session.user.actorCode && currentMain && nextMain;
     const routeChanged = lastRenderedRoutePath !== path;
     const loadingStatus = nextMain?.querySelector('[role="status"]')?.textContent || '';
-    if (currentMain && loadingStatus.includes('Đang tải')) return;
+    if (!routeChanged && currentMain && loadingStatus.includes('Đang tải')) return;
 
     if (routeChanged && lastRenderedRoutePath) {
       routeScrollPositions.set(lastRenderedRoutePath, window.scrollY);
@@ -413,6 +422,7 @@ export async function renderCurrentRoute() {
       else if (isWorkflowScreen) await mountLcWorkflowPage(routeContext);
       else await mountAdminOperationsPage(routeContext);
     } catch (error) {
+      if (renderToken !== activeRenderToken) return;
       renderShell({
         breadcrumbs: [{ label: currentActor.shortLabel, path: currentActor.defaultRoute }, { label: routeMatch.label || routeMatch.menuItem.label }],
         pageTitle: 'Không thể tải nội dung',

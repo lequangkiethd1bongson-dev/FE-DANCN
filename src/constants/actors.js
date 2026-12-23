@@ -11,17 +11,24 @@ export const ACTOR_CODES = {
   ADMIN: 'QUAN_TRI_VIEN',
 };
 
+export const IS_DEMO_MODE =
+  import.meta?.env?.VITE_ENABLE_DEMO_MODE !== undefined
+    ? String(import.meta.env.VITE_ENABLE_DEMO_MODE).toLowerCase() === 'true'
+    : Boolean(import.meta?.env?.DEV);
+
 /**
- * Tài khoản mẫu dùng để điền nhanh trên màn hình Đăng nhập / Chuyển vai trò kiểm thử.
- * Xác thực thực tế và kiểm tra mật khẩu được thực hiện hoàn toàn trên Backend (BE-DANCN).
+ * Tài khoản mẫu dùng để điền nhanh trên màn hình Đăng nhập / Chuyển vai trò kiểm thử
+ * khi VITE_ENABLE_DEMO_MODE=true.
  */
-export const DEMO_LOGIN_PRESETS = [
-  { actorCode: ACTOR_CODES.CUSTOMER, username: 'khachhang@minhphat.vn' },
-  { actorCode: ACTOR_CODES.TRADE_OPS, username: 'tradeops@bank-is063.vn' },
-  { actorCode: ACTOR_CODES.CREDIT, username: 'tindung@bank-is063.vn' },
-  { actorCode: ACTOR_CODES.MANAGER, username: 'quanly@bank-is063.vn' },
-  { actorCode: ACTOR_CODES.ADMIN, username: 'admin@bank-is063.vn' },
-];
+export const DEMO_LOGIN_PRESETS = IS_DEMO_MODE
+  ? [
+      { actorCode: ACTOR_CODES.CUSTOMER, username: 'khachhang@minhphat.vn' },
+      { actorCode: ACTOR_CODES.TRADE_OPS, username: 'tradeops@bank-is063.vn' },
+      { actorCode: ACTOR_CODES.CREDIT, username: 'tindung@bank-is063.vn' },
+      { actorCode: ACTOR_CODES.MANAGER, username: 'quanly@bank-is063.vn' },
+      { actorCode: ACTOR_CODES.ADMIN, username: 'admin@bank-is063.vn' },
+    ]
+  : [];
 
 export const ACTORS = {
   [ACTOR_CODES.CUSTOMER]: {

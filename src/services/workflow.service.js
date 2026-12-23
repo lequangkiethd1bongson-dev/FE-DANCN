@@ -2,7 +2,7 @@
  * Service quy trình nghiệp vụ L/C gọi trực tiếp Backend REST API (BE-DANCN).
  */
 
-import { apiFetch } from './api-client.js';
+import { apiDownloadBlob, apiFetch } from './api-client.js';
 
 export async function listApplications(
   { keyword = '', statusId = 'ALL', lcTypeId = 'ALL', assigneeId = 'ALL', fromDate = '', toDate = '', page = 1, size = 20 } = {},
@@ -172,4 +172,8 @@ export async function issueLetterOfCredit(requestId, { confirm }, _params = {}, 
     body: { confirm },
     simulateMode: options.simulateMode,
   });
+}
+
+export async function downloadLetterOfCreditPdf(requestId) {
+  return apiDownloadBlob(`/lc-applications/${encodeURIComponent(requestId)}/letter-of-credit/pdf`);
 }

@@ -14,7 +14,7 @@ import {
   submitLcRequest,
   updateLcRequest,
 } from '../services/lc-request.service.js';
-import { getApplicationDetail, getApplicationHistory, listApplications } from '../services/workflow.service.js';
+import { downloadLetterOfCreditPdf, getApplicationDetail, getApplicationHistory, listApplications } from '../services/workflow.service.js';
 import { escapeHtml, formatCurrency, formatDate, formatDateTime, formatFileSize } from '../utils/format.js';
 import { iconSvg } from '../utils/icons.js';
 
@@ -181,6 +181,7 @@ async function mountApplicationList({ session, renderShell, route }) {
           ? `/manager/lc/${encodeURIComponent(requestId)}`
           : `/admin/lc/${encodeURIComponent(requestId)}`;
 
+  let cachedMasterOptions = null;
   const render = async () => {
     renderShell({
       breadcrumbs: [{ label: 'Tổng quan', path: isCustomer ? '/customer/dashboard' : listRoute }, { label: 'Danh sách hồ sơ L/C' }],
@@ -202,8 +203,9 @@ async function mountApplicationList({ session, renderShell, route }) {
           page: 1,
           size: 100,
         }),
-        getMasterOptions(),
+        cachedMasterOptions ? Promise.resolve(cachedMasterOptions) : getMasterOptions(),
       ]);
+      cachedMasterOptions = masterOptions;
       const sortedRows = response.data.slice().sort((left, right) => {
         if (state.sortBy === 'amount-high') return Number(right.requestedAmount) - Number(left.requestedAmount);
         if (state.sortBy === 'amount-low') return Number(left.requestedAmount) - Number(right.requestedAmount);
@@ -396,6 +398,9 @@ async function mountApplicationDetail({ session, renderShell, route }) {
     ...(actorCode === ACTOR_CODES.CUSTOMER && request.statusId === 'TT01'
       ? [`<button type="button" class="ds-btn ds-btn-primary ds-btn-sm" id="submit-application">Nộp hồ sơ</button>`]
       : []),
+    ...(request.statusId === 'TT08' && record.letterOfCredit
+      ? [`<button type="button" class="ds-btn ds-btn-primary ds-btn-sm" id="btn-export-lc-pdf">${iconSvg('document', 'w-4 h-4')}Xuất L/C (PDF)</button>`]
+      : []),
     ...(actorCode === ACTOR_CODES.TRADE_OPS
       ? [`<a href="#/trade-ops/lc/${encodeURIComponent(route.requestId)}/check" class="ds-btn ds-btn-primary ds-btn-sm">Kiểm tra hồ sơ</a>`]
       : []),
@@ -492,6 +497,24 @@ async function mountApplicationDetail({ session, renderShell, route }) {
   });
   bindDownloadActions(customerId);
 
+  document.getElementById('btn-export-lc-pdf')?.addEventListener('click', async (event) => {
+    const btn = event.currentTarget;
+    btn.disabled = true;
+    try {
+      const blob = await downloadLetterOfCreditPdf(route.requestId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${record.letterOfCredit?.soLC || route.requestId}.pdf`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      showToast({ type: 'error', title: 'Không thể xuất PDF', message: error.message });
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   document.getElementById('submit-application')?.addEventListener('click', () => {
     openConfirmModal({
       title: 'Nộp hồ sơ lên ngân hàng?',
@@ -509,23 +532,52 @@ async function mountApplicationDetail({ session, renderShell, route }) {
 async function mountDocuments({ session, renderShell, route }) {
   const customerId = session.user.actorCode === ACTOR_CODES.CUSTOMER ? session.user.entityId : null;
   const requestedId = route.requestId || '';
-  const response = session.user.actorCode === ACTOR_CODES.CUSTOMER
-    ? await getLcRequests({ customerId: session.user.entityId, pageSize: 100 })
-    : await listApplications({ page: 1, size: 100 });
-  const requests = response.data.items || response.data;
-  const selectedId = route.requestId || requests[0]?.requestId || '';
-  if (!selectedId) {
-    renderShell({ pageTitle: 'Chứng từ & bổ sung', contentHtml: renderInlineNotice('Chưa có hồ sơ để quản lý chứng từ.') });
-    return;
-  }
-  const details = await getApplicationDetail(selectedId, { customerId });
-  const record = details.data;
   const isCustomer = session.user.actorCode === ACTOR_CODES.CUSTOMER;
+
+  let requests = [];
+  let selectedId = requestedId;
+  let details;
+  let documentTypes = [];
+
+  if (requestedId) {
+    const [detailRes, masterRes] = await Promise.all([
+      getApplicationDetail(requestedId, { customerId }),
+      isCustomer ? getMasterOptions() : Promise.resolve(null),
+    ]);
+    details = detailRes;
+    documentTypes = isCustomer
+      ? (masterRes?.documentTypes || []).map((t) => ({
+          documentTypeId: t.maLoaiChungTu,
+          name: t.tenLoaiChungTu,
+          group: t.nhomChungTu,
+          isMandatory: Boolean(t.batBuoc),
+        }))
+      : [];
+  } else {
+    const [listRes, masterRes] = await Promise.all([
+      isCustomer ? getLcRequests({ customerId: session.user.entityId, pageSize: 100 }) : listApplications({ page: 1, size: 100 }),
+      isCustomer ? getMasterOptions() : Promise.resolve(null),
+    ]);
+    requests = listRes.data.items || listRes.data;
+    selectedId = requests[0]?.requestId || '';
+    if (!selectedId) {
+      renderShell({ pageTitle: 'Chứng từ & bổ sung', contentHtml: renderInlineNotice('Chưa có hồ sơ để quản lý chứng từ.') });
+      return;
+    }
+    details = await getApplicationDetail(selectedId, { customerId });
+    documentTypes = isCustomer
+      ? (masterRes?.documentTypes || []).map((t) => ({
+          documentTypeId: t.maLoaiChungTu,
+          name: t.tenLoaiChungTu,
+          group: t.nhomChungTu,
+          isMandatory: Boolean(t.batBuoc),
+        }))
+      : [];
+  }
+
+  const record = details.data;
   const allDocuments = record.documents || [];
   const allSupplements = record.supplements || [];
-  const documentTypes = isCustomer
-    ? (await getCustomerDocuments({ requestId: selectedId })).data.documentTypes || []
-    : [];
 
   renderShell({
     breadcrumbs: [{ label: 'Hồ sơ L/C', path: isCustomer ? '/customer/lc' : '/trade-ops/intake' }, { label: 'Chứng từ & bổ sung' }],
@@ -598,12 +650,16 @@ async function mountDocuments({ session, renderShell, route }) {
   document.querySelectorAll('.supplement-response-form').forEach((form) => {
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
+      const submitBtn = form.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
+      if (submitBtn) submitBtn.disabled = true;
       const formData = new FormData(form);
       try {
         const response = await respondToSupplement(form.dataset.supplementId, { responseContent: formData.get('responseContent') }, { customerId: session.user.entityId });
         showToast({ type: 'success', title: 'Đã gửi phản hồi', message: response.message });
         mountDocuments({ session, renderShell, route });
       } catch (error) {
+        if (submitBtn) submitBtn.disabled = false;
         showToast({ type: 'error', title: 'Không thể gửi phản hồi', message: error.message });
       }
     });

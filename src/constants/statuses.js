@@ -22,6 +22,7 @@ export function getStatusBadgeMeta(statusId, fallbackName = 'Không xác định
 export const APPROVAL_RESULT_BADGE = {
   PHE_DUYET: { variant: 'success', label: 'Phê duyệt' },
   TU_CHOI: { variant: 'error', label: 'Từ chối' },
+  TRA_VE: { variant: 'warning', label: 'Trả về tín dụng' },
   CHO_XU_LY: { variant: 'info', label: 'Chờ xử lý' },
 };
 
@@ -64,6 +65,7 @@ export const ACTION_LABEL_MAP = {
   TRINH_PHE_DUYET: 'Trình phê duyệt',
   PHE_DUYET_HO_SO: 'Phê duyệt hồ sơ',
   TU_CHOI_HO_SO: 'Từ chối hồ sơ',
+  TRA_VE_TIN_DUNG: 'Trả về tín dụng thẩm định lại',
   PHAT_HANH_LC: 'Phát hành L/C',
   PHAT_HANH_LC_MO_PHONG: 'Phát hành L/C',
 };

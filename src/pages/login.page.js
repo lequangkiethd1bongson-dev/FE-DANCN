@@ -1,4 +1,4 @@
-import { ACTOR_CODES, ACTOR_LIST, ACTORS } from '../constants/actors.js';
+import { ACTOR_CODES, ACTOR_LIST, ACTORS, IS_DEMO_MODE } from '../constants/actors.js';
 import { MOCK_ACCOUNTS, login } from '../services/auth.service.js';
 import { showToast } from '../components/toast.js';
 import { escapeHtml } from '../utils/format.js';
@@ -16,11 +16,11 @@ export function renderLoginPage({ onLoginSuccess }) {
   let isSubmitting = false;
 
   const getDefaultAccount = (actorCode) =>
-    MOCK_ACCOUNTS.find((a) => a.actorCode === actorCode) || MOCK_ACCOUNTS[0];
+    MOCK_ACCOUNTS.find((a) => a.actorCode === actorCode) || { username: '' };
 
   const formState = {
-    username: getDefaultAccount(selectedActor).username,
-    password: 'Password@123',
+    username: IS_DEMO_MODE ? getDefaultAccount(selectedActor).username : '',
+    password: IS_DEMO_MODE ? 'Password@123' : '',
   };
 
   app.innerHTML = `
@@ -119,6 +119,18 @@ export function renderLoginPage({ onLoginSuccess }) {
             </div>
           </div>
 
+          ${IS_DEMO_MODE ? `
+          <div id="demo-account-hint" class="mb-5 rounded-lg border border-primary-border bg-primary-soft/60 px-3.5 py-2.5 text-xs text-ink">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-primary">Tài khoản test nhanh (<span id="demo-hint-role">${escapeHtml(ACTORS[selectedActor]?.label || '')}</span>)</span>
+              <span class="font-mono text-[11px] text-ink-secondary">Đã điền sẵn</span>
+            </div>
+            <p class="mt-1 text-ink-secondary">
+              Email: <code id="demo-hint-email" class="font-mono font-semibold text-ink">${escapeHtml(formState.username)}</code>
+              • Mật khẩu: <code class="font-mono font-semibold text-ink">Password@123</code>
+            </p>
+          </div>` : ''}
+
           <!-- Login Error Banner -->
           <div id="login-error-banner" class="hidden mb-4 rounded-lg border border-status-error-border bg-status-error-bg px-4 py-3 text-xs text-status-error" role="alert"></div>
 
@@ -169,7 +181,7 @@ export function renderLoginPage({ onLoginSuccess }) {
             </button>
           </form>
 
-          <!-- Collapsible Test Options for QA -->
+          ${IS_DEMO_MODE ? `<!-- Collapsible Test Options for QA -->
           <details class="mt-6 pt-4 border-t border-line text-xs text-ink-secondary">
             <summary class="cursor-pointer select-none font-medium text-ink-muted hover:text-ink transition-colors">
               Tùy chọn kiểm thử kết nối
@@ -184,7 +196,7 @@ export function renderLoginPage({ onLoginSuccess }) {
                 <option value="SERVER_500">Mô phỏng lỗi máy chủ (500)</option>
               </select>
             </div>
-          </details>
+          </details>` : ''}
         </div>
       </main>
     </div>
@@ -241,8 +253,15 @@ export function renderLoginPage({ onLoginSuccess }) {
   document.querySelectorAll('[data-actor-btn]').forEach((btn) => {
     btn.addEventListener('click', () => {
       selectedActor = btn.getAttribute('data-actor-btn');
-      const acc = getDefaultAccount(selectedActor);
-      if (usernameInput) usernameInput.value = acc.username;
+      if (IS_DEMO_MODE) {
+        const acc = getDefaultAccount(selectedActor);
+        if (usernameInput) usernameInput.value = acc.username;
+        if (passwordInput) passwordInput.value = 'Password@123';
+        const hintRole = document.getElementById('demo-hint-role');
+        const hintEmail = document.getElementById('demo-hint-email');
+        if (hintRole) hintRole.textContent = ACTORS[selectedActor]?.label || '';
+        if (hintEmail) hintEmail.textContent = acc.username;
+      }
       clearErrors();
 
       document.querySelectorAll('[data-actor-btn]').forEach((b) => {
